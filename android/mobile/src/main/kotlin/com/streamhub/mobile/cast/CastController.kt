@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -110,9 +111,20 @@ class CastController(
      * went away rather than quietly dropping back to local playback, or the
      * next Play lands somewhere the person is not looking.
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val lost: StateFlow<Boolean> = combine(receivers, _targetId) { list, id ->
         id != null && list.none { it.sessionId == id }
-    }.stateIn(scope, SharingStarted.Eagerly, false)
+    }
+        // A television renews its token every few hours by closing its socket
+        // and opening another, and is off the list for the second in between.
+        // Calling that "disconnected" flashed the banner and refused a Play
+        // for a device that was never gone. Being found again is immediate;
+        // only being lost has to last.
+        .transformLatest { gone ->
+            if (gone) delay(LOST_GRACE_MS)
+            emit(gone)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, false)
 
     private val _assumedPaused = MutableStateFlow<Boolean?>(null)
     private var assumptionTimeout: Job? = null
@@ -292,6 +304,9 @@ class CastController(
     }
 
     companion object {
+        /** How long a chosen device may be off the list before it is called lost. */
+        const val LOST_GRACE_MS = 2_500L
+
         /** How long an optimistic play/pause stands without confirmation. */
         const val ASSUME_MS = 2_500L
 
@@ -307,6 +322,7 @@ class CastController(
             subtitle = listOfNotNull(request.seasonLabel, request.sourceLabel)
                 .joinToString(" · ")
                 .takeIf { it.isNotBlank() },
+            sourceLabel = request.sourceLabel?.takeIf { it.isNotBlank() },
             posterUrl = request.posterUrl,
             episodeLabel = request.episodeLabel,
             episodeUrl = request.seasonUrl,

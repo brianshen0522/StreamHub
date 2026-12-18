@@ -87,6 +87,9 @@ class CastControllerTest {
 
         rig.receivers()
         runCurrent()
+        assertFalse("off the list for a moment (the device renewing its token) is not lost", rig.cast.lost.value)
+        advanceTimeBy(CastController.LOST_GRACE_MS + 1)
+        runCurrent()
         // It used to go null, which closed the remote screen on any blip and
         // sent the next Play quietly to the phone.
         assertEquals("tv", rig.cast.target.value?.sessionId)
@@ -107,6 +110,7 @@ class CastControllerTest {
         runCurrent()
         rig.cast.connect("tv")
         rig.receivers()
+        advanceTimeBy(CastController.LOST_GRACE_MS + 1)
         runCurrent()
 
         assertEquals(CastController.PlayOutcome.UNREACHABLE, rig.cast.play(request()))
@@ -269,6 +273,8 @@ class CastControllerTest {
         advanceTimeBy(2_500)
         runCurrent()
         assertTrue(rig.cast.receivers.value.isEmpty())
+        advanceTimeBy(CastController.LOST_GRACE_MS + 1)
+        runCurrent()
         assertTrue(rig.cast.lost.value)
         assertFalse("nothing is sent into a dead socket", rig.cast.next())
 

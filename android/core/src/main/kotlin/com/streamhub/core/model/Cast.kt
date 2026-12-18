@@ -73,6 +73,8 @@ data class CastPlayRequest(
     val itemUrl: String? = null,
     val title: String? = null,
     val subtitle: String? = null,
+    /** The source's own name. [subtitle] is display text and may carry the season too. */
+    val sourceLabel: String? = null,
     val posterUrl: String? = null,
     val episodeLabel: String? = null,
     val episodeUrl: String? = null,

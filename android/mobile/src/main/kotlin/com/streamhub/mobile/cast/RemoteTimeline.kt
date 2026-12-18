@@ -1,6 +1,7 @@
 package com.streamhub.mobile.cast
 
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The remote's picture of where the television is, between its reports.
@@ -28,7 +29,11 @@ data class RemoteTimeline(
 
     /** Where the television is now, by interpolation from the last report. */
     fun positionAt(now: Long): Long {
-        val advanced = if (playing) reportedMs + max(0L, now - anchoredAt) else reportedMs
+        // A playing device reports about once a second. Silence longer than
+        // [STALL_MS] means the reports stopped — it lost power, or the link is
+        // half-open — and a bar that kept counting showed a television
+        // playing for up to a minute after it had gone dark.
+        val advanced = if (playing) reportedMs + min(max(0L, now - anchoredAt), STALL_MS) else reportedMs
         return clamp(advanced)
     }
 
@@ -99,6 +104,9 @@ data class RemoteTimeline(
 
     companion object {
         /** How long a seek target is held without confirmation. */
+        /** How long the bar runs ahead of the last report before it is held. */
+        const val STALL_MS = 4_000L
+
         const val HOLD_MS = 4_000L
 
         /** A report within this of the target counts as the seek arriving. */

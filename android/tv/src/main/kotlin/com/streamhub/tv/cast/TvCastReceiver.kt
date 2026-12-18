@@ -251,7 +251,13 @@ fun castPlayTarget(p: CastPlayRequest): PlayTarget? {
         seasonLabel = "",
         episodeLabel = episode,
         episodes = episodes,
-        source = SourceLine(directUrl = p.streamUrl, sourceLabel = p.subtitle.orEmpty()),
+        // The label proper when the sender gives one. An older sender has only
+        // the subtitle, which is the label unless it was joined with a season
+        // ("第1季 · 線路A") — and that must not be saved as a source name.
+        source = SourceLine(
+            directUrl = p.streamUrl,
+            sourceLabel = p.sourceLabel ?: p.subtitle?.takeUnless { " · " in it }.orEmpty(),
+        ),
         startSeconds = floor(p.positionMs.coerceAtLeast(0) / 1000.0),
         fromCast = true,
     )

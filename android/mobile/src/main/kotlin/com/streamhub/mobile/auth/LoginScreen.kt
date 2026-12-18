@@ -62,8 +62,8 @@ fun LoginScreen(viewModel: LoginViewModel, onSignedIn: () -> Unit) {
                     .padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("StreamHub", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Welcome back", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("StreamHub", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Welcome back", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Text(
                     "Sign in to continue watching.",
                     style = MaterialTheme.typography.bodyMedium,
