@@ -74,6 +74,7 @@ cd tizen && ./package.sh             # signed StreamHub.wgt
 | `shared/` | Code and contract notes used by more than one client |
 | `android/` | Gradle project: `:core` data layer (API client, session, models — unit-tested), `:mobile` phone app, `:tv` Android TV app. Both play video; the phone can drive the television — see `android/CASTING.md` |
 | `ios/` | SwiftUI client for iPhone and iPad (iOS 16 and later): `StreamHub/Core` data layer, `StreamHub/Features` screens, `StreamHubUITests` XCUITest walkthroughs. Lays out by width, not by device: a side rail replaces the tab bar on a wide screen. It plays video and can drive a television |
+| `desktop/` | The Mac app (Windows and Linux to follow): a Tauri shell — Rust — whose one window opens the StreamHub server, so the web client *is* the desktop app. Adds a window with no title bar, downloads, and a signed self-update. See `desktop/README.md` |
 | `tizen/` | Samsung Tizen client (Smart Monitor M7 / TVs): Rust → Wasm, Leptos UI, AVPlay player, packaged as a signed `.wgt`. See `tizen/README.md` |
 | `PoC/` | Standalone Python scrapers used for provider spelunking; not part of the app |
 
@@ -81,7 +82,7 @@ cd tizen && ./package.sh             # signed StreamHub.wgt
 context and mirror the repo layout inside the image, and why
 `frontend/vite.config.js` sets `fs: { allow: [".."] }`. Keep that arrangement in
 mind before moving files around. `android/`, `ios/` and `tizen/` are excluded
-from the Docker build context in `.dockerignore`.
+from the Docker build context in `.dockerignore`, and so is `desktop/`.
 
 ## Backend (`server/`)
 
@@ -99,7 +100,7 @@ unversioned paths; clients pin to `/api/v1`. Route groups:
 
 | Group | Guards |
 |---|---|
-| `/api/health`, `/api/auth/{login,refresh,logout}`, `/api/auth/device/{start,poll}`, `/api/updates/tv`, `/api/updates/tv/<sha256>.apk` | none |
+| `/api/health`, `/api/auth/{login,refresh,logout}`, `/api/auth/device/{start,poll}`, `/api/updates/tv`, `/api/updates/tv/<sha256>.apk`, `/api/updates/desktop/<platform>`, `/api/updates/desktop/<platform>/<sha256>.zip` | none |
 | `/api/auth/me*`, `/api/auth/heartbeat`, `/api/auth/device/{pending,approve,deny}` | `requireAuth` |
 | `/api/me/*` — favorites, history, progress, continue-watching, source-preference | `requireAuth` + `forbidAdminPlayback` |
 | `/api/{search,item,episodes,sources,check-sources}` | `requireAuth` + `forbidAdminPlayback` + `assertProviderAccess` |
@@ -118,6 +119,7 @@ unversioned paths; clients pin to `/api/v1`. Route groups:
 | `src/realtime.js` | WebSocket fan-out at `/api/realtime`, and the device-to-device cast channel (any client that announces playback becomes a controllable receiver — televisions and browsers alike) |
 | `src/backup.js` | Whole-instance export and import, behind `/api/admin/backup` |
 | `src/device-auth.js` | Codes and expiry for signing a television in from a phone |
+| `src/desktop-updates.js` | The desktop app's release: serves `desktop-releases/<platform>/latest.json` and the one archive it names. Carries a signature it cannot check — the app checks it against a key compiled into the app |
 | `src/tv-updates.js` | The sideloaded Android TV release: watches `tv-releases/latest.json`, serves the one current APK, tells TV sockets when it changes |
 | `src/cache.js` | Five LRU caches |
 | `src/validators.js` | Zod schemas — request bodies only |
@@ -179,6 +181,7 @@ Three levels of routing:
 | `adfilter.js` | `stripAds` and the hls.js `pLoader` that removes ad segments before parse |
 | `download.js` | Client-side HLS→file download, AES-128 via WebCrypto, streams to disk when the File System Access API exists |
 | `portal-chrome.js` | Contexts letting a routed page inject controls into the shell topbar, and the shared language state |
+| `desktop.js` | What the page does differently inside the desktop shell, recognised by `StreamHubDesktop/` in the user agent: leaves room for the Mac's window buttons, makes its bars draggable (the window has no title bar), and shows the shell's "restart to update" banner. Every CSS rule for it is under `.sh-desktop` |
 | `i18n.js` | Flat `zh-TW` / `en` maps, `resolveLanguage()`, `fmt()` |
 | `sw.js` | **The service worker**, built by `vite-plugin-pwa` (injectManifest) into `/sw.js`. Precaches the shell, caches fonts and posters, and keeps the library lists (`/api/me/{favorites,continue-watching,history,progress,providers}`) network-first with a per-user cached fallback. Never caches search, item, sources, stream or manifest |
 | `pwa.js` | Registers the worker, exposes "update waiting" and reachability to the UI, clears the library cache on sign-out. Owns the **reconnect signal**: a request that gets no answer starts a `/api/health` probe with backoff, and `subscribeReconnect` fires once a probe answers |
@@ -349,6 +352,16 @@ The instance runs on a public domain, which changes what the code has to assume.
   upgrade to a release build (different key), and a release build only talks
   to an `https` server; debug builds may use `http` for a development machine.
   Publishing is `android/stage-tv-update.mjs` — see `android/README.md`.
+- **The desktop app trusts a signature, not the server.** It updates itself
+  from `/api/v1/updates/desktop/mac`, and what makes a download acceptable is
+  an Ed25519 signature over `streamhub-desktop:<platform>:<version>:<size>:<sha256>`,
+  checked against `desktop/update-key.pub`, which is compiled in. The server
+  only carries it. The private key is on the release machine, outside this
+  repository; without it no installed app accepts another update. The page
+  inside the window may call exactly two things in the shell (`update_state`,
+  `install_update`) plus window dragging — see `desktop/capabilities/main.json`
+  — and the window refuses to navigate anywhere but the server, because
+  whatever page is in it holds those grants.
 - **WebSocket close code 4002 means the access token expired.** Refresh first,
   then reconnect, or the client reconnect-loops.
 - **`encodeViewState` is duplicated** in `App.jsx` and `UserPortal.jsx` with
