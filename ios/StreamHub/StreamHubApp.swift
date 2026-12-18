@@ -2,12 +2,12 @@ import SwiftUI
 
 @main
 struct StreamHubApp: App {
-    @State private var model = AppModel()
+    @StateObject private var model = AppModel()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environment(model)
+                .environmentObject(model)
                 // One brand decision, and the only one. Everything else is the
                 // system's own material and typography — a custom-skinned
                 // control set is what makes an app feel like a wrapped web page.

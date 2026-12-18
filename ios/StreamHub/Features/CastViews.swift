@@ -5,18 +5,22 @@ import SwiftUI
 /// A control that is always visible but usually does nothing teaches people to
 /// ignore it; this one appearing is itself the signal that a television is on.
 struct CastButton: View {
-    @Environment(CastController.self) private var cast
+    @EnvironmentObject private var cast: CastController
     @State private var picking = false
 
     var body: some View {
         if !cast.controllable.isEmpty || cast.target != nil {
             Button { picking = true } label: {
-                Image(systemName: cast.target == nil
-                      ? "airplayvideo"
-                      : "airplayvideo.badge.exclamationmark")
+                // The badge used to be the "connected" look, and read as a
+                // warning about a connection that was fine. It is kept for the
+                // one case that is a warning: the chosen device has gone.
+                Image(systemName: cast.lost
+                      ? "airplayvideo.badge.exclamationmark"
+                      : "airplayvideo")
                     .symbolVariant(cast.target == nil ? .none : .fill)
             }
             .tint(cast.target == nil ? .primary : .streamHubAccent)
+            .accessibilityLabel(cast.lost ? "Device disconnected" : cast.target == nil ? "Play on another device" : "Connected to a device")
             .sheet(isPresented: $picking) { CastPicker() }
         }
     }
@@ -29,8 +33,8 @@ struct CastButton: View {
 /// cast to, and saying so is the point — without that line the honest answer to
 /// "why is my television missing" is invisible and the list reads as broken.
 struct CastPicker: View {
-    @Environment(AppModel.self) private var model
-    @Environment(CastController.self) private var cast
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var cast: CastController
     @Environment(\.dismiss) private var dismiss
     @State private var offline: [DeviceSession] = []
 
@@ -143,8 +147,8 @@ struct CastPicker: View {
 /// Modelled on the system's own Now Playing bar: material background, artwork,
 /// two lines, one transport control, and the whole strip opens the full remote.
 struct CastBar: View {
-    @Environment(AppModel.self) private var model
-    @Environment(CastController.self) private var cast
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var cast: CastController
     @State private var showingRemote = false
 
     var body: some View {

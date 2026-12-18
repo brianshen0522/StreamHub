@@ -13,7 +13,7 @@ import SwiftUI
 /// recognise whether it is their own television. So the device is named, and
 /// what it is about to be given is spelled out, before anything is granted.
 struct PairTvView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
 
     @State private var code = ""
     @State private var pending: PendingDevice?
@@ -77,7 +77,7 @@ struct PairTvView: View {
                 // as "5EH5HS3", which then fails as an expired code and sends
                 // people to look at the television rather than at the field.
                 // The grouped form is on the placeholder and on the next screen.
-                .onChange(of: code) { _, value in
+                .onChange(of: code) { value in
                     let tidy = String(UserCode.normalise(value).prefix(UserCode.length))
                     if tidy != value { code = tidy }
                 }

@@ -1,12 +1,11 @@
 import SwiftUI
 
-@Observable
 @MainActor
-final class HomeModel {
-    var continueWatching: [ContinueItem] = []
-    var favorites: [Favorite] = []
-    var loading = true
-    var error: String?
+final class HomeModel: ObservableObject {
+    @Published var continueWatching: [ContinueItem] = []
+    @Published var favorites: [Favorite] = []
+    @Published var loading = true
+    @Published var error: String?
 
     func load(_ api: APIClient) async {
         error = nil
@@ -28,8 +27,8 @@ final class HomeModel {
 /// Shelves in the order the TV app uses them: Up Next first, because on a
 /// device you pick up for ten minutes it is what you want nine times out of ten.
 struct HomeView: View {
-    @Environment(AppModel.self) private var model
-    @State private var home = HomeModel()
+    @EnvironmentObject private var model: AppModel
+    @StateObject private var home = HomeModel()
 
     var body: some View {
         ScrollView {
@@ -70,6 +69,14 @@ struct HomeView: View {
                     }
                 }
 
+                // Something to look at while the shelves load: the screen was
+                // a title over plain black, which reads as an empty account.
+                if home.loading, home.continueWatching.isEmpty, home.favorites.isEmpty, home.error == nil {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 120)
+                }
+
                 if !home.loading, home.continueWatching.isEmpty, home.favorites.isEmpty, home.error == nil {
                     EmptyStateView(
                         title: "Nothing Here Yet",
@@ -82,7 +89,7 @@ struct HomeView: View {
             .padding(.vertical, 8)
         }
         .navigationTitle("Watch Now")
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { CastButton() } }
+        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { CastButton() } }
         .navigationDestination(for: MediaSelection.self) { DetailView(selection: $0) }
         .task { await home.load(model.api) }
         .refreshable { await home.load(model.api) }

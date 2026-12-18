@@ -6,7 +6,7 @@ import SwiftUI
 /// not by following an editor's ordering, and the column count comes from the
 /// size class so Split View and Stage Manager resize it without a device check.
 struct LibraryView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var favorites: [Favorite] = []
@@ -91,7 +91,7 @@ struct LibraryView: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 240)
             }
-            ToolbarItem(placement: .topBarTrailing) { CastButton() }
+            ToolbarItem(placement: .navigationBarTrailing) { CastButton() }
         }
         .task { await load() }
         .refreshable { await load() }
@@ -131,7 +131,7 @@ struct LibraryView: View {
 /// second place to keep correct for no gain. What belongs here is who is signed
 /// in, which build this is, and the way out.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
 
     var body: some View {
         List {

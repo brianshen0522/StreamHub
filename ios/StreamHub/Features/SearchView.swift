@@ -1,12 +1,11 @@
 import SwiftUI
 
-@Observable
 @MainActor
-final class SearchModel {
-    var results: [ProviderResults] = []
-    var searching = false
-    var searched = false
-    var error: String?
+final class SearchModel: ObservableObject {
+    @Published var results: [ProviderResults] = []
+    @Published var searching = false
+    @Published var searched = false
+    @Published var error: String?
 
     func search(_ api: APIClient, query: String, providers: Set<String>) async {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
@@ -31,8 +30,8 @@ final class SearchModel {
 /// `/api/search` answers 200 either way and silence would read as "no results"
 /// instead of "this one is down".
 struct SearchView: View {
-    @Environment(AppModel.self) private var model
-    @State private var search = SearchModel()
+    @EnvironmentObject private var model: AppModel
+    @StateObject private var search = SearchModel()
     @State private var query = ""
     @State private var scope: Scope = .all
 
@@ -108,7 +107,7 @@ struct SearchView: View {
         .onSubmit(of: .search) {
             Task { await search.search(model.api, query: query, providers: scope.providers) }
         }
-        .onChange(of: scope) { _, _ in
+        .onChange(of: scope) { _ in
             guard search.searched else { return }
             Task { await search.search(model.api, query: query, providers: scope.providers) }
         }

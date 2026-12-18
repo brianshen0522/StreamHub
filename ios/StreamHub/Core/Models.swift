@@ -207,6 +207,11 @@ struct CastPlaybackState: Codable, Hashable, Sendable {
     /// Who last drove this receiver, while that is fresh — so two remotes on
     /// one device can see each other instead of reading jumps as glitches.
     var controlledBy: String?
+    /// The same hand by session id, stamped by the server: names collide (two
+    /// iPhones on one iOS version are spelled alike), ids do not.
+    var controlledBySessionId: String?
+    /// The receiver gave up on this title; it is not merely paused.
+    var error: Bool?
 }
 
 struct CastReceiver: Codable, Hashable, Sendable, Identifiable {
@@ -225,6 +230,11 @@ struct CastPlayRequest: Codable, Sendable {
     var itemUrl: String?
     var title: String?
     var subtitle: String?
+    /// The source's own name, apart from `subtitle`, which is display text
+    /// ("Season 1 · Line A"). Receivers key their source picker and their
+    /// progress rows off this; handed the subtitle instead, a television
+    /// wrote the season into every row.
+    var sourceLabel: String?
     var posterUrl: String?
     var episodeLabel: String?
     var episodeUrl: String?
@@ -324,5 +334,48 @@ enum UserCode {
 
         let bare = normalise(text)
         return bare.count == length ? bare : nil
+    }
+}
+
+extension CastPlaybackState {
+    /// Whoever else is driving this receiver, or nil when it is this phone or
+    /// nobody. Compared by session id when the server supplies one; not
+    /// knowing our own id yet is not evidence of a stranger.
+    func otherController(ownSessionId: String?, ownName: String?) -> String? {
+        guard let name = controlledBy else { return nil }
+        if let by = controlledBySessionId {
+            guard let ownSessionId else { return nil }
+            return by == ownSessionId ? nil : name
+        }
+        return name == ownName ? nil : name
+    }
+
+    /// Whether the device reporting this state is on `request`'s episode.
+    ///
+    /// The reason to open the remote rather than send `play` again, which
+    /// would restart the episode for everybody watching that screen.
+    ///
+    /// A television reports a film's episode as an empty string where the
+    /// phone has nil, so the two are compared as text. A title with neither a
+    /// name nor a length is not on anything — that is what an idle receiver
+    /// sends in place of nothing.
+    func isShowing(_ request: PlaybackRequest) -> Bool {
+        !(title == nil && durationMs == 0)
+            && itemUrl == request.itemUrl
+            && (episodeLabel ?? "") == (request.episodeLabel ?? "")
+    }
+
+    /// Whether the bar should run. It does not while paused, while buffering
+    /// — the picture is not moving — or after the receiver gave up: a bar
+    /// that counted on over a dead screen said "playing" about a failure.
+    var isRunning: Bool {
+        !paused && !buffering && error != true
+    }
+}
+
+extension Optional {
+    /// The value if it passes the test, otherwise nil.
+    func filter(_ isIncluded: (Wrapped) -> Bool) -> Wrapped? {
+        flatMap { isIncluded($0) ? $0 : nil }
     }
 }

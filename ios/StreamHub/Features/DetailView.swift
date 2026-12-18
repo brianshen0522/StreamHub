@@ -1,21 +1,20 @@
 import SwiftUI
 
-@Observable
 @MainActor
-final class DetailModel {
-    var title: String
-    var posterUrl: String?
-    var isMovie = false
-    var seasons: [SeasonRef] = []
-    var selectedSeason: SeasonRef?
-    var episodes: [String] = []
-    var selectedEpisode: String?
-    var sources: [Source] = []
-    var completedEpisodes: Set<String> = []
-    var loading = true
-    var loadingSources = false
-    var error: String?
-    var favorite: Favorite?
+final class DetailModel: ObservableObject {
+    @Published var title: String
+    @Published var posterUrl: String?
+    @Published var isMovie = false
+    @Published var seasons: [SeasonRef] = []
+    @Published var selectedSeason: SeasonRef?
+    @Published var episodes: [String] = []
+    @Published var selectedEpisode: String?
+    @Published var sources: [Source] = []
+    @Published var completedEpisodes: Set<String> = []
+    @Published var loading = true
+    @Published var loadingSources = false
+    @Published var error: String?
+    @Published var favorite: Favorite?
 
     private let selection: MediaSelection
     private var progress: [String: WatchProgress] = [:]
@@ -237,15 +236,16 @@ final class DetailModel {
 struct DetailView: View {
     let selection: MediaSelection
 
-    @Environment(AppModel.self) private var model
-    @Environment(CastController.self) private var cast
-    @State private var detail: DetailModel
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var cast: CastController
+    @StateObject private var detail: DetailModel
     @State private var playing: PlaybackRequest?
     @State private var startWhenReady = false
+    @State private var showingRemote = false
 
     init(selection: MediaSelection) {
         self.selection = selection
-        _detail = State(initialValue: DetailModel(selection: selection))
+        _detail = StateObject(wrappedValue: DetailModel(selection: selection))
     }
 
     var body: some View {
@@ -260,8 +260,9 @@ struct DetailView: View {
         }
         .navigationTitle(detail.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { CastButton() } }
+        .toolbar { ToolbarItem(placement: .navigationBarTrailing) { CastButton() } }
         .task { await detail.load(model.api) }
+        .sheet(isPresented: $showingRemote) { RemoteView() }
         .fullScreenCover(item: $playing) { request in
             PlayerView(request: request) { exit in
                 guard case .playNext(let episode) = exit else { return }
@@ -274,7 +275,7 @@ struct DetailView: View {
         // asks for a second tap to do the thing that was already asked for. It
         // waits rather than starting at once because the episode's sources
         // arrive one at a time over NDJSON.
-        .onChange(of: detail.sources.first?.directUrl) { _, _ in
+        .onChange(of: detail.sources.first?.directUrl) { _ in
             guard startWhenReady, let best = detail.sources.first else { return }
             startWhenReady = false
             start(detail.playback(for: best))
@@ -436,7 +437,18 @@ struct DetailView: View {
     /// rather than in each button: once a television is chosen, every Play in
     /// the app follows it until that choice is undone.
     private func start(_ request: PlaybackRequest) {
-        if cast.target != nil, cast.play(request) { return }
-        playing = request
+        // Already on that screen: open the remote. Sending `play` again would
+        // restart the episode for everybody watching it.
+        if cast.isShowingOnTarget(request) {
+            showingRemote = true
+            return
+        }
+        switch cast.play(request) {
+        case .local: playing = request
+        case .sent: showingRemote = true
+        // The controller has already said why; playing here instead would
+        // put the picture somewhere the person is not looking.
+        case .unreachable: break
+        }
     }
 }

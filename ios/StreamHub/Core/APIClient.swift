@@ -6,6 +6,23 @@ struct StreamHubError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// How an attempt to renew the session ended.
+///
+/// Three answers rather than a bare nil, because "the line is down" and "the
+/// session is over" call for opposite responses: the first must keep the
+/// tokens and try again later, and conflating the two signed the phone out
+/// whenever the refresh happened to land on a network error.
+enum Renewal: Sendable {
+    case renewed(Session)
+    /// The server refused the refresh token. The store is empty and the
+    /// session is over.
+    case refused
+    /// The renewal could not complete — no network, a rate limit, a 5xx, an
+    /// unreadable answer. Nothing was cleared: the stored session is intact
+    /// and the next attempt may succeed.
+    case unavailable
+}
+
 /// The whole server surface this app uses.
 ///
 /// An actor, because the one thing that must never happen concurrently is a
@@ -17,7 +34,7 @@ actor APIClient {
     private let baseURL: URL
     private let store: SessionStore
     private let session: URLSession
-    private var refreshTask: Task<Session?, Never>?
+    private var refreshTask: Task<Renewal, Never>?
 
     /// Fires when the session cannot be renewed. The app takes this as "go back
     /// to sign-in" rather than leaving every screen failing with a Try again
@@ -125,16 +142,16 @@ actor APIClient {
     /// `stale` is the access token the caller was holding. If it no longer
     /// matches what is stored, another caller already renewed and this one just
     /// takes the new session — which is the whole point of the guard.
-    func renewSession(stale: String?) async -> Session? {
+    func renewSession(stale: String?) async -> Renewal {
         if let current = store.load(), let stale, current.accessToken != stale {
-            return current
+            return .renewed(current)
         }
         if let existing = refreshTask {
             return await existing.value
         }
 
-        let task = Task<Session?, Never> { [store, session, baseURL] in
-            guard let refreshToken = store.load()?.refreshToken else { return nil }
+        let task = Task<Renewal, Never> { [store, session, baseURL] in
+            guard let refreshToken = store.load()?.refreshToken else { return .refused }
             var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)!
             components.path = ApiConfig.basePath + "/auth/refresh"
 
@@ -145,19 +162,35 @@ actor APIClient {
             request.setValue(ApiConfig.userAgent, forHTTPHeaderField: "User-Agent")
             request.httpBody = try? JSONEncoder().encode(["refreshToken": refreshToken])
 
+            // A network error is not an answer. Clearing the store here used
+            // to sign the phone out because a train went through a tunnel at
+            // the wrong moment, throwing away a refresh token that was still
+            // good for weeks.
             guard let (data, response) = try? await session.data(for: request),
-                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let renewed = try? JSONDecoder().decode(Session.self, from: data) else {
-                store.clear()
-                return nil
+                  let http = response as? HTTPURLResponse else {
+                return .unavailable
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                // 400 is a malformed request, 401 a refresh token that is
+                // unknown, expired or revoked, 403 an account this client may
+                // not hold. In all three the server has said the session is
+                // over, and no retry changes that. Everything else — 429 from
+                // the rate limiter, a 5xx, a redirect — says the server could
+                // not answer, and then the tokens it already has are untouched.
+                let final = http.statusCode == 400 || http.statusCode == 401 || http.statusCode == 403
+                if final { store.clear() }
+                return final ? .refused : .unavailable
+            }
+            guard let renewed = try? JSONDecoder().decode(Session.self, from: data) else {
+                return .unavailable
             }
             store.save(renewed)
-            return renewed
+            return .renewed(renewed)
         }
         refreshTask = task
         let result = await task.value
         refreshTask = nil
-        if result == nil { sessionEndedContinuation.yield(()) }
+        if case .refused = result { sessionEndedContinuation.yield(()) }
         return result
     }
 
@@ -418,8 +451,16 @@ actor APIClient {
             return data
         }
 
-        guard let renewed = await renewSession(stale: stale) else {
+        let renewed: Session
+        switch await renewSession(stale: stale) {
+        case .renewed(let fresh):
+            renewed = fresh
+        case .refused:
             throw StreamHubError(status: 401, message: "Your session has ended. Sign in again.")
+        case .unavailable:
+            // The session is fine; the renewal just did not get through. The
+            // sign-in screen is the wrong answer to a bad line.
+            throw StreamHubError(status: 0, message: "Could not reach the server.")
         }
         var retried = request
         retried.setValue("Bearer \(renewed.accessToken)", forHTTPHeaderField: "Authorization")

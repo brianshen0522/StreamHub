@@ -23,7 +23,7 @@ struct PlayerView: View {
     let request: PlaybackRequest
     var onExit: (PlayerExit) -> Void = { _ in }
 
-    @Environment(AppModel.self) private var model
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var player: AVPlayer?
     @State private var reporter: ProgressReporter?

@@ -31,7 +31,7 @@ final class WalkthroughUITests: XCTestCase {
 
         let password = app.secureTextFields["Password"]
         password.tap()
-        password.typeText("viewerpass")
+        password.typeText(ProcessInfo.processInfo.environment["STREAMHUB_TEST_PASSWORD"] ?? "viewerpass")
 
         capture(app, "01-signin")
 
