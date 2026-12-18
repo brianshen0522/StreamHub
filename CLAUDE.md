@@ -11,8 +11,9 @@ browser. Accounts
 are managed in an admin console; watch progress, favorites and history are
 per-user and sync live across a user's open tabs.
 
-Native phone and TV clients are planned and live in this repository — see
-`android/README.md` and `ios/README.md`. They are not built yet.
+Native phone and TV clients live in this repository too — Android (phone and
+TV), iOS/iPadOS and Samsung Tizen. See `android/README.md`, `ios/README.md`
+and `tizen/README.md`.
 
 ## Commands
 
@@ -72,7 +73,7 @@ cd tizen && ./package.sh             # signed StreamHub.wgt
 | `frontend/` | React SPA (the web client) served by nginx in production |
 | `shared/` | Code and contract notes used by more than one client |
 | `android/` | Gradle project: `:core` data layer (API client, session, models — unit-tested), `:mobile` phone app, `:tv` Android TV app. Both play video; the phone can drive the television — see `android/CASTING.md` |
-| `ios/` | Native client — README only so far |
+| `ios/` | SwiftUI client for iPhone and iPad (iOS 16 and later): `StreamHub/Core` data layer, `StreamHub/Features` screens, `StreamHubUITests` XCUITest walkthroughs. Lays out by width, not by device: a side rail replaces the tab bar on a wide screen. It plays video and can drive a television |
 | `tizen/` | Samsung Tizen client (Smart Monitor M7 / TVs): Rust → Wasm, Leptos UI, AVPlay player, packaged as a signed `.wgt`. See `tizen/README.md` |
 | `PoC/` | Standalone Python scrapers used for provider spelunking; not part of the app |
 
