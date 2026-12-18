@@ -199,6 +199,7 @@ export function useCast() {
           itemUrl: request.itemUrl,
           title: request.title,
           subtitle: request.sourceLabel,
+          sourceLabel: request.sourceLabel,
           posterUrl: request.posterUrl,
           episodeLabel: request.episodeLabel,
           episodeUrl: request.seasonUrl,
