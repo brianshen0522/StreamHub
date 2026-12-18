@@ -82,7 +82,10 @@ final class CastUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 20)
         capture(app, "cast-03-bar")
 
-        bar.tap()
+        // Handing a title to a television opens the remote by itself, as it
+        // does on Android. The bar is how to get back to it afterwards, so it
+        // is only tapped when the remote is not already up.
+        if !app.buttons["Play on iPhone"].exists { bar.tap() }
         XCTAssertTrue(
             app.buttons["Play on iPhone"].waitForExistence(timeout: 15),
             "the remote never opened"
@@ -121,7 +124,7 @@ final class CastUITests: XCTestCase {
         username.tap()
         username.typeText("viewer")
         app.secureTextFields["Password"].tap()
-        app.secureTextFields["Password"].typeText("viewerpass")
+        app.secureTextFields["Password"].typeText(ProcessInfo.processInfo.environment["STREAMHUB_TEST_PASSWORD"] ?? "viewerpass")
         app.buttons["Sign In"].tap()
         XCTAssertTrue(
             app.navigationBars["Watch Now"].waitForExistence(timeout: 30),

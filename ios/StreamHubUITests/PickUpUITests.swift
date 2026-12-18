@@ -22,7 +22,7 @@ final class PickUpUITests: XCTestCase {
             app.textFields["Username"].tap()
             app.textFields["Username"].typeText("viewer")
             app.secureTextFields["Password"].tap()
-            app.secureTextFields["Password"].typeText("viewerpass")
+            app.secureTextFields["Password"].typeText(ProcessInfo.processInfo.environment["STREAMHUB_TEST_PASSWORD"] ?? "viewerpass")
             app.buttons["Sign In"].tap()
         }
         XCTAssertTrue(app.navigationBars["Watch Now"].waitForExistence(timeout: 30))

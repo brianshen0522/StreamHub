@@ -21,6 +21,8 @@ struct CastButton: View {
             }
             .tint(cast.target == nil ? .primary : .streamHubAccent)
             .accessibilityLabel(cast.lost ? "Device disconnected" : cast.target == nil ? "Play on another device" : "Connected to a device")
+            // The name the UI tests have always found this button by.
+            .accessibilityIdentifier("airplayvideo")
             .sheet(isPresented: $picking) { CastPicker() }
         }
     }
