@@ -22,6 +22,7 @@ import { prisma } from "./db.js";
 import { asyncHandler, forbidAdminPlayback, requireAuth, requireRole } from "./middleware.js";
 import { startMonitoring } from "./monitoring.js";
 import { registerTvUpdates } from "./tv-updates.js";
+import { registerDesktopUpdates } from "./desktop-updates.js";
 import { attachRealtime, broadcast, kickSession, kickUser, notifyTvUpdate } from "./realtime.js";
 import { describeDevice } from "./devices.js";
 import {
@@ -95,6 +96,7 @@ app.use(morgan("dev"));
 app.use(express.json());
 app.use(cookieParser());
 const refreshTvRelease = registerTvUpdates(app, notifyTvUpdate);
+const refreshDesktopReleases = registerDesktopUpdates(app);
 
 /**
  * Native clients announce themselves with this header; the web app does not.
@@ -1779,6 +1781,8 @@ async function main() {
   attachRealtime(server);
   await refreshTvRelease();
   setInterval(refreshTvRelease, 15_000).unref();
+  await refreshDesktopReleases();
+  setInterval(refreshDesktopReleases, 15_000).unref();
   server.listen(PORT, () => {
     console.log(`StreamHub server listening on port ${PORT}`);
   });

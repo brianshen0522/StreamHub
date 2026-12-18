@@ -61,3 +61,6 @@ npm-debug.log*
 
 # Sideloaded TV releases are mounted at runtime.
 tv-releases/
+desktop-releases/
+desktop/target/
+desktop/gen/

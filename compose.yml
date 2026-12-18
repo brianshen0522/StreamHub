@@ -30,6 +30,7 @@ services:
       - no-new-privileges:true
     volumes:
       - ./tv-releases:/app/tv-releases:ro
+      - ./desktop-releases:/app/desktop-releases:ro
     env_file:
       - ./.env
     depends_on:

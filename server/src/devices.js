@@ -21,6 +21,12 @@ export function describeDevice(session) {
   const native = /^StreamHub-\w+\/\S+ \(([^)]+)\)/.exec(agent);
   if (native) return native[1];
 
+  // The desktop app is a web view, so its agent is a browser's with the
+  // app's name on the end. Named for what it is, or the device list would
+  // call it "Safari on Mac" beside the real Safari on the same Mac.
+  const desktop = /\bStreamHubDesktop\/\S+ \((Mac|Windows|Linux)\)/.exec(agent);
+  if (desktop) return `StreamHub for ${desktop[1]}`;
+
   let browser = null;
   for (const [pattern, name] of [
     [/\bEdg\//, "Microsoft Edge"],

@@ -20,3 +20,5 @@ PoC
 
 # Sideloaded TV releases are mounted at runtime.
 tv-releases/
+desktop-releases/
+desktop/
