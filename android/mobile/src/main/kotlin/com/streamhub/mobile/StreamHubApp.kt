@@ -1,6 +1,12 @@
 package com.streamhub.mobile
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -76,6 +82,9 @@ private enum class Destination(val route: String, val label: String, val icon: I
     HISTORY("history", "History", Icons.Default.DateRange),
     PROFILE("profile", "Settings", Icons.Default.Settings),
 }
+
+/** The width, in dp, from which the tabs move from the bottom to the side. */
+private const val WIDE_LAYOUT_DP = 600
 
 private const val ROUTE_DETAIL = "detail"
 private const val ROUTE_PLAYER = "player"
@@ -193,7 +202,45 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
     // would be an escape hatch out of a video rather than navigation.
     val showTabs = Destination.entries.any { it.route == route }
 
+    // A tablet, an unfolded phone, a phone on its side: wide enough that a
+    // bar across the bottom wastes the height and strands five tabs in the
+    // middle of it. There the tabs stand down the side instead. Decided by
+    // the width available, never by the kind of device.
+    val wide = LocalConfiguration.current.screenWidthDp >= WIDE_LAYOUT_DP
+
+    val goTab: (Destination) -> Unit = { destination ->
+        navController.navigate(destination.route) {
+            // Tapping a tab returns to it rather than stacking another copy,
+            // and keeps each tab's own state.
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    Row(Modifier.fillMaxSize()) {
+    if (wide && showTabs) {
+        NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            Spacer(Modifier.weight(1f))
+            for (destination in Destination.entries) {
+                NavigationRailItem(
+                    selected = route == destination.route,
+                    onClick = { goTab(destination) },
+                    icon = { Icon(destination.icon, contentDescription = null) },
+                    label = { Text(destination.label) },
+                    colors = NavigationRailItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+        }
+    }
     Scaffold(
+        modifier = Modifier.weight(1f),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (!showTabs) return@Scaffold
@@ -216,19 +263,12 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                         onDisconnect = container.cast::disconnect,
                     )
                 }
+            if (!wide) {
             NavigationBar {
                 for (destination in Destination.entries) {
                     NavigationBarItem(
                         selected = route == destination.route,
-                        onClick = {
-                            navController.navigate(destination.route) {
-                                // Tapping a tab returns to it rather than stacking
-                                // another copy, and keeps each tab's own state.
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { goTab(destination) },
                         icon = { Icon(destination.icon, contentDescription = null) },
                         label = { Text(destination.label) },
                         // Material takes the selected label from `secondary`,
@@ -242,6 +282,7 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                         ),
                     )
                 }
+            }
             }
             }
         },
@@ -539,6 +580,7 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                 )
             }
         }
+    }
     }
 
     if (pickingDevice) {
