@@ -391,6 +391,13 @@ idle browser is listed and can be handed a title even before anything plays.
 A `play` arriving while the watch page is not mounted is stashed and honoured
 after navigating there.
 
+A `play` command's `playback.sourceLabel` is the name of the source the stream
+came from, and nothing else. Send it. The receiver saves it as the viewer's
+source preference for the title, and `subtitle` is display text that a
+controller may have joined with a season (`第1季 · 線路A`), which is not a
+source name. A receiver handed no `sourceLabel` by an older controller uses the
+subtitle only when it contains no ` · `, and otherwise records no source.
+
 A `play` command's `playback.positionMs` is where to start: the controller
 sends the live position when it moves a playing video across or switches the
 source of the episode already showing, and its resume point otherwise. A

@@ -283,6 +283,11 @@ function sanitizeCommand(raw) {
           itemUrl: text(playback.itemUrl),
           title: text(playback.title, 300),
           subtitle: text(playback.subtitle, 300),
+          // The source's own name, apart from `subtitle`, which is display
+          // text ("Season 1 · Line A"). Receivers key their source picker
+          // and their progress rows off this; fed the subtitle they wrote
+          // the season into every row.
+          sourceLabel: text(playback.sourceLabel, 120),
           posterUrl: text(playback.posterUrl),
           episodeLabel: text(playback.episodeLabel, 120),
           episodeUrl: text(playback.episodeUrl),
