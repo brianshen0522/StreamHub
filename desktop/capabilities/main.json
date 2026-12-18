@@ -1,0 +1,13 @@
+{
+  "identifier": "main",
+  "description": "What the StreamHub page may ask of its window: to be dragged, to be zoomed, and to apply an update the shell has already verified. Nothing reaches the file system or the shell.",
+  "windows": ["main"],
+  "local": true,
+  "remote": { "urls": ["https://streamhub.gugulu.tw", "http://127.0.0.1:*", "http://localhost:*"] },
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "allow-update-state",
+    "allow-install-update"
+  ]
+}

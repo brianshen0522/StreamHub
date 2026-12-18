@@ -1,0 +1,11 @@
+{
+  "productName": "StreamHub",
+  "identifier": "com.streamhub.desktop",
+  "build": { "frontendDist": "./dist" },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": { "icon": ["icons/icon.png"] }
+}
