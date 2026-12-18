@@ -41,7 +41,7 @@ final class PairTvUITests: XCTestCase {
             app.textFields["Username"].tap()
             app.textFields["Username"].typeText("viewer")
             app.secureTextFields["Password"].tap()
-            app.secureTextFields["Password"].typeText("Viewer!2026xyz")
+            app.secureTextFields["Password"].typeText(ProcessInfo.processInfo.environment["STREAMHUB_TEST_PASSWORD"] ?? "viewerpass")
             app.buttons["Sign In"].tap()
         }
         XCTAssertTrue(app.navigationBars["Watch Now"].waitForExistence(timeout: 30))
