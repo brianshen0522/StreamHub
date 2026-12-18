@@ -19,7 +19,7 @@ export default defineConfig({
       injectRegister: false,
       manifest: false,
       injectManifest: {
-        globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,webp,webmanifest}"],
         // hls.js alone is a few hundred KB; the default cap would drop it
         // from the precache and the player would not open offline-first.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
