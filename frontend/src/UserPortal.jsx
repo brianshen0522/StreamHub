@@ -1,9 +1,9 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { CastBar } from "./CastControls.jsx";
 import { detachReceiver, isReceiverDetached, reattachReceiver, stashPlayRequest, useReceiverPresence } from "./castReceiver.js";
 import ImeSafeInput from "./ImeSafeInput.jsx";
-import { apiJson, getAccessToken, setStoredSession } from "./api.js";
+import { apiJson, getAccessToken, getStoredSession, setStoredSession } from "./api.js";
 import { LanguageContext, PortalChromeContext, usePortalLanguage } from "./portal-chrome.js";
 import { subscribeRealtime } from "./realtime.js";
 import { subscribeReconnect } from "./pwa.js";
@@ -691,7 +691,7 @@ function ProfilePage({ session, setSession, setTopbar, toast, onLogout }) {
       toast(t.devSignedOut);
       loadDevices();
     } catch (revokeError) {
-      toast(revokeError.message, "error");
+      toast(revokeError.message, "bad");
     }
   }
 
@@ -717,7 +717,10 @@ function ProfilePage({ session, setSession, setTopbar, toast, onLogout }) {
     setError("");
     try {
       const payload = await apiJson("/api/auth/me/profile", { method: "PATCH", body: JSON.stringify(form) });
-      const nextSession = { ...session, user: payload.user };
+      // The PATCH may have refreshed both tokens while the form was saving.
+      const current = getStoredSession();
+      if (!current?.user || current.user.id !== session.user.id) return;
+      const nextSession = { ...current, user: payload.user };
       setStoredSession(nextSession);
       setSession(nextSession);
       toast(t.profUpdated);
@@ -939,13 +942,18 @@ export default function UserPortal({ session, setSession, onLogout }) {
   const toast = useCallback((message, tone = "ok") => setToastState({ message, tone }), []);
   const dismissToast = useCallback(() => setToastState(null), []);
 
+  const libraryRequest = useRef(0);
   const loadCounts = useCallback(async () => {
+    const request = ++libraryRequest.current;
     try {
       const [favorites, continueWatching] = await Promise.all([
         apiJson("/api/me/favorites").catch(() => ({ favorites: [] })),
         apiJson("/api/me/continue-watching").catch(() => ({ items: [] })),
       ]);
+      if (request !== libraryRequest.current) return;
       setCounts({
+        favoriteItems: favorites.favorites || [],
+        continueItems: continueWatching.items || [],
         favorites: (favorites.favorites || []).length,
         continueWatching: (continueWatching.items || []).length,
       });
@@ -1013,6 +1021,7 @@ export default function UserPortal({ session, setSession, onLogout }) {
                 <Link
                   key={link.to}
                   to={link.to}
+                  aria-current={active ? "page" : undefined}
                   className={`usr-nav-item${active ? " is-active" : ""}`}
                   title={railCollapsed ? link.label : undefined}
                 >
@@ -1064,7 +1073,7 @@ export default function UserPortal({ session, setSession, onLogout }) {
           <div className={isBrowse ? "usr-body usr-body-flush" : "usr-body"}>
             <PortalChromeContext.Provider value={chromeValue}>
               <Routes>
-                <Route index element={<Suspense fallback={<GridSkeleton />}><App /></Suspense>} />
+                <Route index element={<Suspense fallback={<GridSkeleton />}><App continueItems={counts.continueItems} favoriteItems={counts.favoriteItems} /></Suspense>} />
                 <Route path="favorites" element={<FavoritesPage setTopbar={setTopbar} toast={toast} onCountsChanged={loadCounts} />} />
                 <Route path="continue" element={<ContinuePage setTopbar={setTopbar} toast={toast} onCountsChanged={loadCounts} />} />
                 <Route path="history" element={<HistoryPage setTopbar={setTopbar} />} />

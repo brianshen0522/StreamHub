@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Hls from "hls.js";
 import { fmt, resolveLanguage, translations } from "./i18n.js";
 import { apiFetch, apiJson, apiNdjsonStream, getAccessToken, isOfflineError } from "./api.js";
@@ -515,8 +515,8 @@ function PosterPlaceholder({ alt, className }) {
 }
 
 function PosterImage({ src, alt, className, fallbackClassName }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) {
+  const [failedSrc, setFailedSrc] = useState(null);
+  if (!src || failedSrc === src) {
     return <PosterPlaceholder alt={alt} className={fallbackClassName ?? className} />;
   }
   return (
@@ -525,12 +525,77 @@ function PosterImage({ src, alt, className, fallbackClassName }) {
       alt={alt}
       className={className}
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }
 
-function App() {
+function BrowseHome({ continueItems, favoriteItems, t, onSelect }) {
+  const featured = continueItems[0] || favoriteItems[0];
+  const open = (entry) => onSelect({
+    provider: entry.providerKey,
+    url: entry.itemUrl,
+    title: entry.title,
+    mediaType: entry.mediaType,
+    posterUrl: entry.posterUrl,
+  }, entry.seasonUrl, entry.episodeLabel);
+
+  function describe(entry) {
+    const episode = entry.nextUp ? fmt(t.contUpNextAfter, { ep: entry.episodeLabel }) : entry.episodeLabel;
+    return [entry.providerKey, normalizeMediaTypeLabel(entry.mediaType, t), episode].filter(Boolean).join(" · ");
+  }
+
+  return (
+    <div className="browse-home">
+      <section className="hero-section">
+        {featured?.posterUrl && (
+          <PosterImage src={featured.posterUrl} alt="" className="hero-art" fallbackClassName="sr-only" />
+        )}
+        <div className="hero-copy">
+          <p className="hero-kicker">{continueItems.length ? t.navContinue : featured ? t.navFavorites : "StreamHub"}</p>
+          <h1 className="hero-title">{featured?.title || t.searchPlaceholder}</h1>
+          <p className="hero-sub">{featured ? describe(featured) : t.searchHint}</p>
+          <button type="button" className="hero-action" onClick={() => {
+            if (featured) open(featured);
+            else document.querySelector('.usr-searchbox input[name="q"]')?.focus();
+          }}>
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+              {featured ? <path fill="currentColor" d="M5 4q0-3 3-1.5l13 8q2.5 1.5 0 3l-13 8Q5 23 5 20Z" />
+                : <g fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></g>}
+            </svg>
+            {continueItems.length ? t.resume : featured ? t.playNow : t.searchButton}
+          </button>
+        </div>
+      </section>
+      {[
+        { title: t.navContinue, to: "/continue", entries: continueItems },
+        { title: t.navFavorites, to: "/favorites", entries: favoriteItems },
+      ].map(({ title, to, entries }) => entries.length > 0 && (
+        <section className="browse-rail" key={to}>
+          <h2><Link to={to}>{title} <span aria-hidden="true">›</span></Link></h2>
+          <div className="browse-strip">
+            {entries.slice(0, 12).map((entry) => (
+              <button className="result-card" type="button" key={entry.id} onClick={() => open(entry)}>
+                <span className="result-card-art">
+                  <PosterImage src={entry.posterUrl} alt={entry.title} className="poster-img" fallbackClassName="poster-fallback" />
+                  {!entry.nextUp && entry.progressPercent > 0 && (
+                    <span className="browse-progress"><span style={{ width: `${entry.progressPercent}%` }} /></span>
+                  )}
+                </span>
+                <span className="result-card-text">
+                  <span className="result-card-title">{entry.title}</span>
+                  <span className="result-card-meta">{describe(entry)}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function App({ continueItems = [], favoriteItems = [] }) {
   const location = useLocation();
   // The portal owns the language so the sidebar and the other pages follow the
   // switch rendered here; the local state is only the standalone fallback.
@@ -542,8 +607,8 @@ function App() {
   const [query, setQuery] = useState("");
   const [providerFilter, setProviderFilter] = useState("all");
   const [results, setResults] = useState([]);
-  const [searching, setSearching] = useState(false);
   const [pendingSearchProviders, setPendingSearchProviders] = useState([]);
+  const searching = pendingSearchProviders.length > 0;
   const [error, setError] = useState("");
   // A title the provider answered "nothing here" for. Held apart from `error`
   // because it is not a failure to retry but a dead end to leave: the banner it
@@ -774,7 +839,7 @@ function App() {
   const [resumeProgress, setResumeProgress] = useState(null);
   const [markBulkDialog, setMarkBulkDialog] = useState(null);
   const [nextEpPrompt, setNextEpPrompt] = useState(null);
-  const [isPromptDismissed, setIsPromptDismissed] = useState(false);
+  const promptDismissedRef = useRef(false);
   const [hlsInstance, setHlsInstance] = useState(null);
   const hlsRef = useRef(null);
   // Read by the fatal-error handler, which outlives the render that made it:
@@ -815,6 +880,8 @@ function App() {
   const pendingSearchRef = useRef([]);
   const lastProgressSentRef = useRef(0);
   const sourcesAbortRef = useRef(null);
+  const navigationRef = useRef(0);
+  const manualSourceRef = useRef(false);
   useEffect(() => { tRef.current = t; }, [t]);
 
   /**
@@ -873,10 +940,6 @@ function App() {
     }
   }
 
-  const groupedResults = useMemo(
-    () => results.filter((group) => group.items.length > 0),
-    [results],
-  );
   const providerFilterOptions = useMemo(
     () => ["all", ...availableProviders.map((provider) => provider.key)],
     [availableProviders],
@@ -927,6 +990,10 @@ function App() {
   useEffect(() => {
     const video = videoRef.current;
     if (!video || (!activeSource?.directUrl && !activeSource?.proxyUrl)) {
+      // During an episode change the element stays mounted for PiP. Silence
+      // the previous episode even when the new one has no playable mirrors.
+      video?.pause();
+      hlsRef.current?.stopLoad();
       return undefined;
     }
 
@@ -1478,7 +1545,7 @@ function App() {
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !resumeProgress || positionClaimedRef.current) return undefined;
+    if (!video || !activeSource || !resumeProgress || resumeProgress.isCompleted || positionClaimedRef.current) return undefined;
 
     const resumeAt = Math.max(0, (resumeProgress.positionSeconds || 0) - 30);
     if (resumeAt <= 0) return undefined;
@@ -1505,7 +1572,7 @@ function App() {
     }
 
     async function syncProgress(event = "progress") {
-      if (!video.duration || Number.isNaN(video.duration)) return;
+      if (!Number.isFinite(video.duration) || video.duration <= 0) return;
       try {
         await apiJson("/api/me/progress", {
           method: "PUT",
@@ -1524,35 +1591,15 @@ function App() {
       const now = Date.now();
       const timeLeft = video.duration - video.currentTime;
 
-      // Auto-play trigger logic (120s)
-      if (itemDetail?.mediaType === "tv" && video.duration > 0) {
-        if (timeLeft < 120 && !nextEpPrompt && !isPromptDismissed) {
-          const currentEpIdx = episodes.indexOf(selectedEpisode);
-          if (currentEpIdx !== -1) {
-            let nextEp = null;
-            let nextSeason = null;
-
-            if (currentEpIdx < episodes.length - 1) {
-              nextEp = episodes[currentEpIdx + 1];
-            } else if (hasSeasonList(itemDetail)) {
-              const currentSeasonIdx = itemDetail.seasons.findIndex((s) => s.url === selectedSeason?.url);
-              if (currentSeasonIdx !== -1 && currentSeasonIdx < itemDetail.seasons.length - 1) {
-                nextSeason = itemDetail.seasons[currentSeasonIdx + 1];
-              }
-            }
-
-            if (nextEp || nextSeason) {
-              setNextEpPrompt({
-                episode: nextEp || null,
-                season: nextSeason || null,
-                countdown: 120,
-              });
-            }
-          }
-        } else if (timeLeft >= 120 && nextEpPrompt) {
-          // Reset if user seeks back
-          setNextEpPrompt(null);
-        }
+      // Media time stays accurate across pauses, seeking, playback speed
+      // changes and iOS suspending background timers.
+      const next = receiverHandlersRef.current.neighbours?.next;
+      if (next && !promptDismissedRef.current) {
+        const countdown = Math.ceil(timeLeft);
+        setNextEpPrompt((prev) => {
+          if (!Number.isFinite(countdown) || countdown > 120) return null;
+          return prev?.countdown === countdown ? prev : { ...next, countdown };
+        });
       }
 
       if (now - lastProgressSentRef.current < 15_000) return;
@@ -1566,9 +1613,10 @@ function App() {
 
     function handleEnded() {
       void syncProgress("ended");
-      // If we are at the end and no prompt is shown (e.g. video shorter than 60s or trigger missed),
-      // we can trigger immediately or just let the prompt handle it. 
-      // User said trigger "结尾前几秒", so we stick to the prompt.
+      const { goToNeighbour, neighbours } = receiverHandlersRef.current;
+      if (!promptDismissedRef.current && neighbours?.next) {
+        void goToNeighbour(neighbours.next);
+      }
     }
 
     function handleBeforeUnload() {
@@ -1581,7 +1629,7 @@ function App() {
     window.addEventListener("beforeunload", handleBeforeUnload);
 
     return () => {
-      void syncProgress("switch");
+      if (!video.ended) void syncProgress("switch");
       video.removeEventListener("timeupdate", handleTimeUpdate);
       video.removeEventListener("pause", handlePause);
       video.removeEventListener("ended", handleEnded);
@@ -1589,7 +1637,7 @@ function App() {
     };
     // remoteMode: returning from the remote panel mounts a new <video>; bound
     // to the old one, nothing played here afterwards was ever saved.
-  }, [currentPlaybackPayload, activeSource, itemDetail, episodes, selectedEpisode, selectedSeason, nextEpPrompt, remoteMode]);
+  }, [currentPlaybackPayload, activeSource, itemDetail, episodes, selectedEpisode, selectedSeason, remoteMode]);
 
   /** The same identity rule as the phone app: one download per episode-and-source. */
   const downloadIdentityFor = useCallback(async () => {
@@ -2339,6 +2387,9 @@ function App() {
   async function handleTriggerNextEpisode(prompt) {
     if (!itemDetail) return;
 
+    const request = sourcesAbortRef.current;
+    promptDismissedRef.current = true;
+    setNextEpPrompt(null);
     // Mark current episode as watched (100%) before switching
     if (currentPlaybackPayload) {
       const video = videoRef.current;
@@ -2362,6 +2413,7 @@ function App() {
             event: "ended",
           }),
         });
+        if (request?.signal.aborted) return;
         const entry = data?.progress || {
           seasonUrl: currentPlaybackPayload.seasonUrl || "",
           episodeLabel: currentPlaybackPayload.episodeLabel || "",
@@ -2377,37 +2429,8 @@ function App() {
       }
     }
 
-    setNextEpPrompt(null);
-    setCastSendState("armed");
-    if (prompt.episode) {
-      await loadEpisodeSources(
-        itemDetail.provider,
-        episodeSourceUrl(),
-        prompt.episode,
-        itemDetail.title,
-        itemDetail.mediaType,
-      );
-    } else if (prompt.season) {
-      await handleSelectSeason(prompt.season);
-    }
+    if (!request?.signal.aborted) await goToNeighbour(prompt);
   }
-
-  // Countdown effect for auto-play
-  useEffect(() => {
-    if (!nextEpPrompt) return undefined;
-    const timer = setInterval(() => {
-      setNextEpPrompt((prev) => {
-        if (!prev) return null;
-        if (prev.countdown <= 1) {
-          clearInterval(timer);
-          handleTriggerNextEpisode(prev);
-          return null;
-        }
-        return { ...prev, countdown: prev.countdown - 1 };
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [nextEpPrompt, itemDetail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Restore state from URL on initial load
   useEffect(() => {
@@ -2444,7 +2467,7 @@ function App() {
       // progress happens to point.
       exact: true,
     });
-    history.replaceState(null, "", v ? `?v=${v}` : window.location.pathname);
+    history.replaceState(history.state, "", v ? `?v=${v}` : window.location.pathname);
   }, [selectedItem, selectedSeason, selectedEpisode, detailLoading]);
 
   // The detail view's exits used to leave the hls.js instance sitting in its
@@ -2483,12 +2506,27 @@ function App() {
     handleGoHome();
   }, [location]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function handleGoHome() {
+  // Item details, progress and season lists can resolve in any order.
+  // Only the latest navigation may start a new source stream.
+  function beginNavigation() {
     sourcesAbortRef.current?.abort();
     retryRef.current = null;
-    teardownPlayback();
+    renewSourcesRef.current = null;
+    setDetailLoading(false);
+    setSourcesLoading(false);
+    setGoneItem(null);
+    setPlayerError("");
+    setPlayerNotice("");
+    setError("");
     setNextEpPrompt(null);
-    setIsPromptDismissed(false);
+    promptDismissedRef.current = false;
+    setResumeProgress(null);
+    return ++navigationRef.current;
+  }
+
+  function leaveItem() {
+    beginNavigation();
+    teardownPlayback();
     setSelectedItem(null);
     setItemDetail(null);
     setEpisodes([]);
@@ -2497,17 +2535,22 @@ function App() {
     setSources([]);
     setActiveSource(null);
     setPlaybackMode("");
-    setError("");
+    history.replaceState(history.state, "", window.location.pathname);
+  }
+
+  function handleGoHome() {
+    leaveItem();
+    searchRequestIdRef.current++;
+    lastSearchQueryRef.current = "";
+    setPendingSearchProviders([]);
     setResults([]);
     setQuery("");
-    history.replaceState(null, "", window.location.pathname);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleSearch(event) {
     event.preventDefault();
     if (!query.trim()) return;
-    sourcesAbortRef.current?.abort();
     const providerNames = providerFilter === "all" ? availableProviders.map((provider) => provider.key) : [providerFilter];
     if (providerNames.length === 0) {
       // The list is also empty when it could not be fetched; the offline
@@ -2515,16 +2558,9 @@ function App() {
       setError(isOnline() ? "No providers are enabled for this account." : t.offlineFetch);
       return;
     }
-    teardownPlayback();
-    setSelectedItem(null);
-    setItemDetail(null);
-    setEpisodes([]);
-    setSelectedSeason(null);
-    setSelectedEpisode("");
-    setSources([]);
-    setActiveSource(null);
-    setPlaybackMode("");
-    history.replaceState(null, "", window.location.pathname);
+    event.currentTarget.elements.namedItem("q")?.blur();
+    leaveItem();
+    window.scrollTo({ top: 0 });
     runProviderSearch(query.trim(), providerNames, { fresh: true });
   }
 
@@ -2554,7 +2590,6 @@ function App() {
     searchRequestIdRef.current = requestId;
     lastSearchQueryRef.current = searchQuery;
     retryRef.current = null;
-    setSearching(true);
     setError("");
     if (fresh) {
       setPendingSearchProviders(providerNames);
@@ -2604,7 +2639,6 @@ function App() {
         finished += 1;
         setPendingSearchProviders((current) => current.filter((provider) => provider !== providerName));
         if (finished === providerNames.length) {
-          setSearching(false);
           if (errors.length > 0 && !hasAnyResults) {
             setError(errors[0]);
             if (diedOffline) {
@@ -2676,7 +2710,7 @@ function App() {
     }
 
     function commit() {
-      if (activeSelected || controller.signal.aborted || !arrived.length) return;
+      if (activeSelected || manualSourceRef.current || controller.signal.aborted || !arrived.length) return;
       // A preference that has not arrived yet is not absent — the probes run in
       // parallel and finish in any order. Committing here would pick around a
       // source that is seconds away, which is exactly how a hand-picked source
@@ -2732,15 +2766,14 @@ function App() {
         streamEnded = true;
         clearTimers();
         commit();
-        if (controller.signal.aborted || !committedAutomatically || !committed) return;
+        if (controller.signal.aborted || manualSourceRef.current || !committedAutomatically || !committed) return;
         const { source, fromPreference } = pickAutoSource(arrived, preferredLabel);
         if (!source || source === committed) return;
         if ((videoRef.current?.currentTime ?? 0) > 10) return;
-        committed = source;
-        committedAutomatically = !fromPreference;
+        const previous = committed;
         setAutoSelectedFromPreference(fromPreference);
         // Functional update so a manual pick made in the meantime always wins.
-        setActiveSource((current) => (current === committed ? source : current));
+        setActiveSource((current) => (current === previous ? source : current));
       },
 
       cancel: clearTimers,
@@ -2751,6 +2784,8 @@ function App() {
     sourcesAbortRef.current?.abort();
     const controller = new AbortController();
     sourcesAbortRef.current = controller;
+    manualSourceRef.current = false;
+    setError("");
     retryRef.current = null;
     errorPositionRef.current = 0;
     exhaustedSourcesRef.current = new Set();
@@ -2762,6 +2797,7 @@ function App() {
     setAutoSelectedFromPreference(false);
 
     const preferredLabel = await fetchPreferredSourceLabel(provider, mediaType, title);
+    if (controller.signal.aborted) return;
     const selector = createSourceSelector(controller, preferredLabel);
 
     try {
@@ -2769,6 +2805,7 @@ function App() {
         "/api/check-sources",
         { method: "POST", body: JSON.stringify({ streams, provider, preferredLabel }), signal: controller.signal },
         (source) => {
+          if (controller.signal.aborted) return;
           const normalized = normalizeSourceItem(source);
           setSources((prev) => insertSourceSorted(prev, normalized));
           selector.add(normalized);
@@ -2776,14 +2813,14 @@ function App() {
       );
       selector.finish();
     } catch (sourceError) {
-      if (sourceError.name === "AbortError") return;
+      if (controller.signal.aborted || sourceError.name === "AbortError") return;
       setError(sourceError.message);
       if (isOfflineError(sourceError)) {
         retryRef.current = () => loadSourcesFromRawStreams(streams, provider, title, mediaType);
       }
     } finally {
       selector.cancel();
-      setSourcesLoading(false);
+      if (!controller.signal.aborted) setSourcesLoading(false);
     }
   }
 
@@ -2792,20 +2829,24 @@ function App() {
     sourcesAbortRef.current?.abort();
     const controller = new AbortController();
     sourcesAbortRef.current = controller;
+    manualSourceRef.current = false;
+    setError("");
     retryRef.current = null;
     errorPositionRef.current = 0;
     exhaustedSourcesRef.current = new Set();
 
     setNextEpPrompt(null);
-    setIsPromptDismissed(false);
+    promptDismissedRef.current = false;
     setSourcesLoading(true);
     setSources([]);
     setActiveSource(null);
     setPlaybackMode("");
+    setResumeProgress(null);
     setSelectedEpisode(episode);
     setAutoSelectedFromPreference(false);
 
     const preferredLabel = await fetchPreferredSourceLabel(provider, mediaType, title);
+    if (controller.signal.aborted) return;
     const selector = createSourceSelector(controller, preferredLabel);
 
     try {
@@ -2813,6 +2854,7 @@ function App() {
         `/api/sources?${toQuery({ provider, sourceUrl, episode, preferredLabel })}`,
         { signal: controller.signal },
         (source) => {
+          if (controller.signal.aborted) return;
           const normalized = normalizeSourceItem(source);
           setSources((prev) => insertSourceSorted(prev, normalized));
           selector.add(normalized);
@@ -2820,20 +2862,19 @@ function App() {
       );
       selector.finish();
     } catch (sourceError) {
-      if (sourceError.name === "AbortError") return;
+      if (controller.signal.aborted || sourceError.name === "AbortError") return;
       setError(sourceError.message);
       if (isOfflineError(sourceError)) {
         retryRef.current = () => loadEpisodeSources(provider, sourceUrl, episode, title, mediaType);
       }
     } finally {
       selector.cancel();
-      setSourcesLoading(false);
+      if (!controller.signal.aborted) setSourcesLoading(false);
     }
   }
 
   async function handleSelectItem(item, targetSeasonUrl = null, targetEpisode = null, exact = false, fromUser = true) {
-    sourcesAbortRef.current?.abort();
-    retryRef.current = null;
+    const navigation = beginNavigation();
     // A person opening a title is asking to play it — wherever playback goes.
     // A restore is not a person.
     setCastSendState(fromUser ? "armed" : "idle");
@@ -2848,21 +2889,20 @@ function App() {
     setAutoSelectedFromPreference(false);
     setItemProgressMap({});
     setDetailLoading(true);
-    setError("");
-    setGoneItem(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     try {
       const detail = await apiJson(`/api/item?${toQuery(item)}`);
+      if (navigation !== navigationRef.current) return;
       setItemDetail(detail);
-      setDetailLoading(false);
-
       if (detail.mediaType === "movie") {
+        setDetailLoading(false);
         // A movie's streams arrive inside the item, so renewing them means
         // asking for the item again; re-checking these would hand back the
         // same expired tokens.
         renewSourcesRef.current = async () => {
           const fresh = await apiJson(`/api/item?${toQuery(item)}`);
+          if (navigation !== navigationRef.current) return;
           await loadSourcesFromRawStreams(fresh.streams || [], fresh.provider, fresh.title, fresh.mediaType);
         };
         await loadSourcesFromRawStreams(detail.streams || [], detail.provider, detail.title, detail.mediaType);
@@ -2871,20 +2911,24 @@ function App() {
 
       // TV: load progress map first so we can determine resume episode
       const progressMap = await fetchItemProgress(item.provider, item.url);
+      if (navigation !== navigationRef.current) return;
+      setDetailLoading(false);
       setItemProgressMap(progressMap);
 
       if (hasSeasonList(detail)) {
         // Determine which season to land on. Only a pointer at one viewing —
         // a row of history — overrides what has been watched; anything else
         // offers its season as a fallback and progress decides.
-        const season = exact && targetSeasonUrl
+        let season = exact && targetSeasonUrl
           ? (detail.seasons.find((s) => s.url === targetSeasonUrl) || detail.seasons[0])
           : getResumeSeason(detail.seasons, progressMap, targetSeasonUrl);
         setSelectedSeason(season);
+        setSourcesLoading(true);
 
         const episodesData = await apiJson(
           `/api/episodes?${toQuery({ provider: detail.provider, sourceUrl: season.url })}`,
         );
+        if (navigation !== navigationRef.current) return;
         const nextEpisodes = episodesData.episodes || [];
         setEpisodes(nextEpisodes);
 
@@ -2901,7 +2945,7 @@ function App() {
         const targetEpProg = targetEpisode
           ? progressMap[progressKey(season.url, targetEpisode)]
           : null;
-        if (usePassedEpisode && targetEpisode && nextEpisodes.includes(targetEpisode) && !targetEpProg?.isCompleted) {
+        if (usePassedEpisode && targetEpisode && nextEpisodes.includes(targetEpisode) && (exact || !targetEpProg?.isCompleted)) {
           episode = targetEpisode;
         } else {
           const resumeEp = getResumeEpisode(nextEpisodes, season.url, progressMap);
@@ -2916,8 +2960,10 @@ function App() {
               const nextSeasonData = await apiJson(
                 `/api/episodes?${toQuery({ provider: detail.provider, sourceUrl: nextSeason.url })}`,
               );
+              if (navigation !== navigationRef.current) return;
               const nextSeasonEps = nextSeasonData.episodes || [];
               setEpisodes(nextSeasonEps);
+              setSourcesLoading(false);
               if (nextSeasonEps[0]) {
                 await loadEpisodeSources(detail.provider, nextSeason.url, nextSeasonEps[0], detail.title, detail.mediaType);
               }
@@ -2925,10 +2971,12 @@ function App() {
             }
             // No next season — all done, reset to S1 E1 (Q2a)
             if (season.url !== detail.seasons[0].url) {
-              setSelectedSeason(detail.seasons[0]);
+              season = detail.seasons[0];
+              setSelectedSeason(season);
               const s1Data = await apiJson(
                 `/api/episodes?${toQuery({ provider: detail.provider, sourceUrl: detail.seasons[0].url })}`,
               );
+              if (navigation !== navigationRef.current) return;
               const s1Eps = s1Data.episodes || [];
               setEpisodes(s1Eps);
               episode = s1Eps[0];
@@ -2938,6 +2986,7 @@ function App() {
           }
         }
 
+        setSourcesLoading(false);
         if (episode) {
           await loadEpisodeSources(detail.provider, season.url, episode, detail.title, detail.mediaType);
         }
@@ -2957,7 +3006,7 @@ function App() {
       const targetEpProg2 = targetEpisode
         ? progressMap[progressKey(detail.seasonUrl || null, targetEpisode)]
         : null;
-      if ((exact || !seriesWatched) && targetEpisode && nextEpisodes.includes(targetEpisode) && !targetEpProg2?.isCompleted) {
+      if ((exact || !seriesWatched) && targetEpisode && nextEpisodes.includes(targetEpisode) && (exact || !targetEpProg2?.isCompleted)) {
         episode = targetEpisode;
       } else {
         const resumeEp = getResumeEpisode(nextEpisodes, detail.seasonUrl || null, progressMap);
@@ -2969,6 +3018,8 @@ function App() {
         await loadEpisodeSources(detail.provider, sourceUrl, episode, detail.title, detail.mediaType);
       }
     } catch (detailError) {
+      if (navigation !== navigationRef.current) return;
+      setSourcesLoading(false);
       setError(detailError.message);
       setDetailLoading(false);
       // A provider that answered "nothing here" is a dead end, and retrying it
@@ -2992,9 +3043,7 @@ function App() {
   function handleSearchGoneTitle() {
     const gone = goneItem;
     if (!gone) return;
-    setGoneItem(null);
-    setSelectedItem(null);
-    setItemDetail(null);
+    leaveItem();
     setQuery(gone.title);
     setProviderFilter("all");
     const providerNames = availableProviders.map((provider) => provider.key);
@@ -3002,13 +3051,12 @@ function App() {
       setError(isOnline() ? "No providers are enabled for this account." : t.offlineFetch);
       return;
     }
-    history.replaceState(null, "", window.location.pathname);
     runProviderSearch(gone.title, providerNames, { fresh: true });
   }
 
   async function handleSelectSeason(season) {
     if (!itemDetail) return;
-    retryRef.current = null;
+    const navigation = beginNavigation();
     setCastSendState("armed");
     setSelectedSeason(season);
     setEpisodes([]);
@@ -3018,6 +3066,7 @@ function App() {
     setSourcesLoading(true);
     try {
       const data = await apiJson(`/api/episodes?${toQuery({ provider: itemDetail.provider, sourceUrl: season.url })}`);
+      if (navigation !== navigationRef.current) return;
       const nextEpisodes = data.episodes || [];
       setEpisodes(nextEpisodes);
       // Q4b: resume within this season only; null (all done) falls back to first ep
@@ -3025,24 +3074,28 @@ function App() {
       const episode = resumeEp !== null ? resumeEp : nextEpisodes[0];
       if (episode) {
         await loadEpisodeSources(itemDetail.provider, season.url, episode, itemDetail.title, itemDetail.mediaType);
+      } else {
+        setSourcesLoading(false);
       }
     } catch (seasonError) {
+      if (navigation !== navigationRef.current) return;
       setError(seasonError.message);
-      setSourcesLoading(false);
       if (isOfflineError(seasonError)) {
         retryRef.current = () => handleSelectSeason(season);
       }
+      setSourcesLoading(false);
     }
   }
 
-  async function handleSelectSource(source) {
+  function handleSelectSource(source) {
+    manualSourceRef.current = true;
     setAutoSelectedFromPreference(false);
     setCastSendState("armed");
     // An explicit choice hands the list back: a source the automatic walk had
     // written off for this episode can be asked for by name, and must then be
     // tried rather than skipped.
     exhaustedSourcesRef.current = new Set();
-    await saveSourcePreference(source);
+    void saveSourcePreference(source);
     // Where playback goes — here or on the television — is decided by the
     // player effect, which sees automatic picks as well as this one.
     setActiveSource(source);
@@ -3050,6 +3103,7 @@ function App() {
 
   async function handleToggleCurrentEpisodeStatus() {
     if (!currentPlaybackPayload) return;
+    const request = sourcesAbortRef.current;
     const key = progressKey(
       currentPlaybackPayload.seasonUrl || null,
       currentPlaybackPayload.episodeLabel || null,
@@ -3067,6 +3121,7 @@ function App() {
             episodeLabel: currentPlaybackPayload.episodeLabel || "",
           }),
         });
+        if (request?.signal.aborted) return;
         setResumeProgress(null);
         setItemProgressMap((prev) => {
           const next = { ...prev };
@@ -3104,6 +3159,7 @@ function App() {
             event: "pause",
           }),
         });
+        if (request?.signal.aborted) return;
         const entry = data?.progress || {
           seasonUrl: currentPlaybackPayload.seasonUrl || "",
           episodeLabel: currentPlaybackPayload.episodeLabel || "",
@@ -3302,14 +3358,11 @@ function App() {
     <div className="app-shell">
 
       {/* ── Main ─────────────────────────────────────────────── */}
-      <main className="main-content">
+      <div className="main-content">
 
         {/* Hero — only when idle */}
-        {!searching && groupedResults.length === 0 && !selectedItem && (
-          <section className="hero-section">
-            <h1 className="hero-title">Stream<span>Hub</span></h1>
-            <p className="hero-sub">{t.appTag}</p>
-          </section>
+        {!searching && !error && results.length === 0 && !selectedItem && (
+          <BrowseHome continueItems={continueItems} favoriteItems={favoriteItems} t={t} onSelect={handleSelectItem} />
         )}
 
         {/* A title the provider has dropped. Replaces the bare error, which
@@ -3402,15 +3455,15 @@ function App() {
                     nextLabel={episodeNeighbours.next?.label}
                     blocked={!activeSource ? (
                       <>
-                        {sourcesLoading && <div className="spinner" />}
-                        <p>{sourcesLoading ? t.loadingSources : t.noSources}</p>
+                        {(detailLoading || sourcesLoading) && <div className="spinner" />}
+                        <p>{detailLoading ? t.loadingDetails : sourcesLoading ? t.loadingSources : t.noSources}</p>
                       </>
                     ) : null}
                     overlay={nextEpPrompt ? (
                       <div className="autoplay-prompt">
                         <div className="prompt-header">
                           <span className="prompt-title">{t.upNext}: {nextEpPrompt.episode || nextEpPrompt.season?.label}</span>
-                          <button type="button" className="prompt-close" onClick={() => { setNextEpPrompt(null); setIsPromptDismissed(true); }}>×</button>
+                          <button type="button" className="prompt-close" onClick={() => { setNextEpPrompt(null); promptDismissedRef.current = true; }}>×</button>
                         </div>
                         <div className="prompt-progress">
                           <div className="prompt-progress-bar" style={{ width: `${(nextEpPrompt.countdown / 120) * 100}%` }} />
@@ -3419,7 +3472,7 @@ function App() {
                           <button type="button" className="btn-play-now" onClick={() => handleTriggerNextEpisode(nextEpPrompt)}>
                             {t.playNow} ({nextEpPrompt.countdown}s)
                           </button>
-                          <button type="button" className="btn-cancel-autoplay" onClick={() => { setNextEpPrompt(null); setIsPromptDismissed(true); }}>
+                          <button type="button" className="btn-cancel-autoplay" onClick={() => { setNextEpPrompt(null); promptDismissedRef.current = true; }}>
                             {t.cancelAutoPlay}
                           </button>
                         </div>
@@ -3448,7 +3501,7 @@ function App() {
                 <div className="watch-info">
                   <div className="watch-title-row">
                     <PosterImage
-                      src={selectedItem.posterUrl}
+                      src={selectedItem.posterUrl || itemDetail?.posterUrl}
                       alt={selectedItem.title}
                       className="watch-poster"
                       fallbackClassName="watch-poster-fallback"
@@ -3457,7 +3510,7 @@ function App() {
                       <h2>{itemDetail?.title || selectedItem.title}</h2>
                       <div className="watch-chips">
                         <span className="chip chip-accent">{selectedItem.provider}</span>
-                        <span className="chip">{normalizeMediaTypeLabel(selectedItem.mediaType, t)}</span>
+                        <span className="chip">{normalizeMediaTypeLabel(itemDetail?.mediaType || selectedItem.mediaType, t)}</span>
                         {selectedEpisode ? <span className="chip">{selectedEpisode}</span> : null}
                         {activeSource ? (
                           <span className="watch-mode">
@@ -3467,13 +3520,13 @@ function App() {
                         ) : null}
                       </div>
                       {detailLoading && <p className="detail-hint">{t.loadingDetails}</p>}
-                      {!detailLoading && resumeProgress?.positionSeconds > 30 && (
+                      {!detailLoading && !resumeProgress?.isCompleted && resumeProgress?.positionSeconds > 30 && (
                         <p className="detail-hint">
                           {t.resumeFrom} {Math.floor(Math.max(0, resumeProgress.positionSeconds - 30) / 60)}m {Math.max(0, resumeProgress.positionSeconds - 30) % 60}s
                         </p>
                       )}
                     </div>
-                    <div className="watch-title-actions">
+                    <div className={`watch-title-actions${activeSource ? "" : " compact"}`}>
                       {activeSource ? (
                         <button
                           type="button"
@@ -3504,8 +3557,8 @@ function App() {
                     rows={sourceRows}
                     activeKey={sourceKey(activeSource)}
                     onSelect={handleSelectSource}
-                    loading={sourcesLoading}
-                    loadingText={t.loadingSources}
+                    loading={detailLoading || sourcesLoading}
+                    loadingText={detailLoading ? t.loadingDetails : t.loadingSources}
                     emptyText={t.noSources}
                     note={autoSelectedFromPreference && !sourcesLoading ? t.preferenceAutoSelected : ""}
                     adNote={activeSource?.adSeconds > 0
@@ -3542,15 +3595,14 @@ function App() {
         )}
 
         {/* ── Results grid ───────────────────────────────────── */}
-        {/* A provider narrowed to nothing: the search ran, other providers
-            had results, this one had none. Without a word here the page just
-            goes blank under an active-looking filter. */}
-        {!searching && !selectedItem && visibleSearchGroups.length === 0 && groupedResults.length > 0 ? (
-          <div className="error-banner">{t.noResults}</div>
+        {/* A completed search can be empty across all or just the selected provider. */}
+        {!searching && !selectedItem && visibleSearchGroups.length === 0 && !error && results.length > 0 ? (
+          <p className="empty-search" role="status">{t.noResults}</p>
         ) : null}
 
         {visibleSearchGroups.length > 0 && (
           <section className="results-section">
+            <h2 className="results-title">{t.searchResults} <span>{lastSearchQueryRef.current}</span></h2>
             {visibleSearchGroups.map((group) => (
               <div className="results-group" key={group.provider}>
                 <div className="group-heading">
@@ -3585,9 +3637,6 @@ function App() {
                             className="poster-img"
                             fallbackClassName="poster-fallback"
                           />
-                          <span className="result-card-chips">
-                            <span className="chip chip-accent">{item.provider}</span>
-                          </span>
                         </span>
                         <span className="result-card-text">
                           <span className="result-card-title">{item.title}</span>
@@ -3602,7 +3651,7 @@ function App() {
           </section>
         )}
 
-      </main>
+      </div>
 
       {markBulkDialog && (
         <div className="confirm-overlay" onClick={() => setMarkBulkDialog(null)}>

@@ -2,35 +2,35 @@
    StreamHub User Portal — shell + library pages.
    Prefixed `usr-` and scoped under `.usr`. Shares the visual
    language of admin.css but keeps the media-app feel (poster
-   grids, red accent). App.jsx (Browse) keeps using styles.css.
+   grids, floating navigation). App.jsx (Browse) keeps using styles.css.
    ═══════════════════════════════════════════════════════════════ */
 
 .usr {
-  --usr-bg: #0a0a0b;
-  --usr-panel: #131316;
-  --usr-panel-2: #1a1a1e;
-  --usr-panel-3: #212126;
+  --usr-bg: #090a0e;
+  --usr-panel: #15161b;
+  --usr-panel-2: #202127;
+  --usr-panel-3: #292b33;
   --usr-line: rgba(255, 255, 255, 0.08);
   --usr-line-hi: rgba(255, 255, 255, 0.16);
 
-  --usr-fg: #f4f4f5;
-  --usr-fg-2: rgba(244, 244, 245, 0.62);
-  --usr-fg-3: rgba(244, 244, 245, 0.38);
+  --usr-fg: #fff;
+  --usr-fg-2: rgba(245, 247, 255, 0.75);
+  --usr-fg-3: rgba(245, 247, 255, 0.57);
 
-  --usr-accent: #e50914;
-  --usr-accent-hi: #ff2029;
-  --usr-accent-soft: rgba(229, 9, 20, 0.14);
+  --usr-accent: #0a84ff;
+  --usr-accent-hi: #64b6ff;
+  --usr-accent-soft: rgba(10, 132, 255, 0.14);
 
   --usr-ok: #3ecf7e;
 
-  --usr-r-sm: 7px;
-  --usr-r: 11px;
-  --usr-r-lg: 16px;
-  --usr-topbar-h: 56px;
+  --usr-r-sm: 10px;
+  --usr-r: 14px;
+  --usr-r-lg: 20px;
+  --usr-topbar-h: 62px;
 
   --usr-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
 
-  font-family: "Inter", "Noto Sans TC", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Noto Sans TC", sans-serif;
   font-size: 14px;
   color: var(--usr-fg);
   background: var(--usr-bg);
@@ -50,7 +50,7 @@
 :where(.usr button) { font: inherit; color: inherit; border: 0; background-color: transparent; cursor: pointer; }
 .usr input,
 .usr select { font: inherit; }
-.usr a { color: inherit; text-decoration: none; }
+:where(.usr a) { color: inherit; text-decoration: none; }
 
 /* ── shell ─────────────────────────────────────────────────── */
 
@@ -69,8 +69,9 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 18px 14px 14px;
-  background: #0d0d0f;
+  padding: calc(18px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
+  overflow-y: auto;
+  background: linear-gradient(#17191f, #101115);
   border-right: 1px solid var(--usr-line);
   z-index: 30;
 }
@@ -107,7 +108,7 @@
   height: 26px;
   flex: 0 0 26px;
   border-radius: 8px;
-  background: linear-gradient(150deg, var(--usr-accent-hi), #8c0007);
+  background: linear-gradient(150deg, var(--usr-accent-hi), #234bba);
   font-size: 13px;
   font-weight: 900;
   color: #fff;
@@ -122,17 +123,26 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--usr-r-sm);
+  padding: 11px 12px;
+  border-radius: var(--usr-r);
   color: var(--usr-fg-2);
   font-weight: 500;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
-.usr-nav-item svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.usr-nav-item svg { width: 19px; height: 19px; flex: 0 0 19px; }
 
 .usr-nav-item:hover { background: rgba(255, 255, 255, 0.045); color: var(--usr-fg); }
-.usr-nav-item.is-active { background: rgba(255, 255, 255, 0.075); color: var(--usr-fg); }
+.usr-nav-item.is-active {
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--usr-fg);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.usr :is(button, a):focus-visible {
+  outline: 2px solid var(--usr-accent-hi);
+  outline-offset: 2px;
+}
 .usr-nav-item.is-active svg { color: var(--usr-accent-hi); }
 
 .usr-nav-count {
@@ -204,12 +214,14 @@
      the inset into it, or the controls shift up on a notched phone and the
      search field ends up half behind the clock. */
   min-height: calc(var(--usr-topbar-h) + var(--safe-top));
-  background: rgba(10, 10, 11, 0.86);
-  backdrop-filter: blur(12px);
+  background: rgba(9, 10, 14, 0.78);
+  -webkit-backdrop-filter: saturate(165%) blur(28px);
+  backdrop-filter: saturate(165%) blur(28px);
   border-bottom: 1px solid var(--usr-line);
 }
 
-.usr-topbar-title { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.usr-topbar > div:not(.usr-chrome) { padding-block: 10px; }
+.usr-topbar-title { font-size: 20px; font-weight: 700; letter-spacing: -0.035em; }
 .usr-topbar-sub { font-size: 12px; color: var(--usr-fg-3); margin-top: 1px; }
 .usr-topbar-spacer { flex: 1; }
 
@@ -264,9 +276,9 @@
 
 .usr-searchbox input {
   width: 100%;
-  height: 34px;
-  padding: 0 11px 0 32px;
-  border-radius: var(--usr-r-sm);
+  height: 40px;
+  padding: 0 11px 0 34px;
+  border-radius: 999px;
   background: var(--usr-panel-2);
   border: 1px solid var(--usr-line);
   color: var(--usr-fg);
@@ -274,24 +286,25 @@
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 
+.usr-searchbox input::-webkit-search-cancel-button { display: none; }
 .usr-searchbox input::placeholder { color: var(--usr-fg-3); }
-.usr-searchbox input:focus { border-color: rgba(229, 9, 20, 0.55); background: var(--usr-panel-3); }
+.usr-searchbox input:focus { border-color: rgba(10, 132, 255, 0.55); background: var(--usr-panel-3); }
 
 .usr-seg,
 .usr-lang {
   display: flex;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--usr-r-sm);
+  padding: 3px;
+  border-radius: 999px;
   background: var(--usr-panel-2);
   border: 1px solid var(--usr-line);
 }
 
 .usr-seg button,
 .usr-lang button {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   color: var(--usr-fg-3);
@@ -303,7 +316,15 @@
 .usr-lang button:hover { color: var(--usr-fg); }
 
 .usr .usr-seg button.is-active,
-.usr .usr-lang button.is-active { background: var(--usr-accent); color: #fff; }
+.usr .usr-lang button.is-active { background: #41434c; color: #fff; }
+
+.usr .usr-searchform .usr-btn-primary {
+  height: 40px;
+  border-radius: 999px;
+  background: #f5f5f7;
+  color: #101116;
+}
+.usr .usr-searchform .usr-btn-primary:hover:not(:disabled) { background: #fff; }
 
 /* ── buttons ───────────────────────────────────────────────── */
 
@@ -472,7 +493,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.usr-chip-accent { background: rgba(229, 9, 20, 0.86); border-color: transparent; }
+.usr-chip-accent { background: rgba(10, 132, 255, 0.86); border-color: transparent; }
 .usr-chip-done { background: rgba(62, 207, 126, 0.86); border-color: transparent; color: #04220f; }
 /* The provider no longer carries this title. Amber rather than red: the row is
    not an error, it just will not play any more. */
@@ -773,7 +794,7 @@
 }
 
 .usr-input::placeholder { color: var(--usr-fg-3); }
-.usr-input:focus { border-color: rgba(229, 9, 20, 0.55); background: var(--usr-panel-3); }
+.usr-input:focus { border-color: rgba(10, 132, 255, 0.55); background: var(--usr-panel-3); }
 
 .usr-form-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
@@ -905,7 +926,8 @@
 @media (min-width: 861px) {
   .usr-rail-collapsed .usr-shell { grid-template-columns: 72px minmax(0, 1fr); }
 
-  .usr-rail-collapsed .usr-side { padding: 18px 8px 14px; }
+  .usr-shell { padding-left: var(--safe-left); padding-right: var(--safe-right); }
+  .usr-rail-collapsed .usr-side { padding-inline: 8px; }
 
   /* Collapsed, the toggle is the only thing in the brand row, so it sits on
      the same centre line as the nav icons underneath. */
@@ -962,20 +984,27 @@
 
   .usr-side {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    bottom: calc(8px + var(--safe-bottom));
     top: auto;
+    max-width: 520px;
+    margin-inline: auto;
     z-index: 40;
     height: auto;
     flex-direction: row;
     gap: 0;
-    padding: 6px 4px calc(6px + var(--safe-bottom));
-    border-right: 0;
-    border-top: 1px solid var(--usr-line);
-    background: rgba(13, 13, 15, 0.94);
-    backdrop-filter: blur(14px);
+    padding: 4px;
+    overflow: visible;
+    border: 1px solid var(--usr-line-hi);
+    border-radius: 32px;
+    background: rgba(31, 32, 38, 0.84);
+    -webkit-backdrop-filter: saturate(180%) blur(24px);
+    backdrop-filter: saturate(180%) blur(24px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4), inset 0 1px rgba(255, 255, 255, 0.08);
   }
+
+  .usr-toast { bottom: calc(78px + var(--safe-bottom)); }
 
   /* The tab icons carry the identity down here. */
   .usr-brand,
@@ -991,23 +1020,28 @@
     flex: 1;
     flex-direction: column;
     gap: 3px;
-    padding: 6px 2px;
+    min-width: 0;
+    padding: 6px 0;
+    border-radius: 26px;
     font-size: 10.5px;
+    line-height: 1.2;
     font-weight: 600;
     text-align: center;
     background: none;
   }
 
-  .usr-nav-item svg { width: 21px; height: 21px; }
+  .usr-nav-item svg { width: 21px; height: 21px; flex-basis: 21px; }
+  .usr-nav-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .usr-nav-item:hover { background: none; }
-  .usr-nav-item.is-active { background: none; color: var(--usr-accent-hi); }
-  .usr-nav-item.is-active svg { color: var(--usr-accent-hi); }
+  .usr-nav-item.is-active { background: #f5f5f7; color: #101116; }
+  .usr-nav-item.is-active svg { color: inherit; }
 
   .usr-nav-count {
     position: absolute;
     display: block;
     margin: 0;
-    transform: translate(14px, -6px);
+    top: 1px;
+    left: calc(50% + 6px);
     min-width: 16px;
     padding: 0 4px;
     border-radius: 999px;
@@ -1022,12 +1056,12 @@
 
   /* Keeps the inset the base rule sets — a phone is exactly where it is not
      zero, so dropping it here is where it would actually be noticed. */
-  .usr-topbar { padding: var(--safe-top) 14px 0; }
-  .usr-topbar-title { font-size: 14px; }
+  .usr-topbar { padding: var(--safe-top) calc(14px + var(--safe-right)) 0 calc(14px + var(--safe-left)); }
+  .usr-topbar-title { font-size: 19px; }
 
   /* Clear the fixed tab bar. */
-  .usr-body { padding: 14px 14px calc(78px + var(--safe-bottom)); }
-  .usr-body-flush { padding: 0 0 calc(70px + var(--safe-bottom)); }
+  .usr-body { padding: 14px calc(14px + var(--safe-right)) calc(78px + var(--safe-bottom)) calc(14px + var(--safe-left)); }
+  .usr-body-flush { padding: 0 var(--safe-right) calc(70px + var(--safe-bottom)) var(--safe-left); }
 
   .usr-cols-2 { grid-template-columns: minmax(0, 1fr); }
   .usr-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px 10px; }
@@ -1040,7 +1074,7 @@
   .usr-searchform .usr-btn { flex: 0 0 auto; padding: 0 12px; }
 
   .usr-seg {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
@@ -1199,12 +1233,12 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(229, 9, 20, 0.12);
+  background: rgba(10, 132, 255, 0.12);
   color: var(--accent);
   align-self: flex-start;
 }
 .cast-remote-other { margin-bottom: 10px; }
-.remote-panel-other { background: rgba(229, 9, 20, 0.25); color: #ffb3b8; }
+.remote-panel-other { background: rgba(10, 132, 255, 0.25); color: #aed8ff; }
 
 .cast-remote-seek { width: 100%; accent-color: var(--accent); }
 .cast-remote-times {
@@ -1393,14 +1427,20 @@ body.has-cast-bar .usr-body-flush {
    chosen to be hard to confuse; at body size they stop looking it. */
 .usr-link { max-width: 620px; }
 
-.usr-code-input {
+/* Keep iOS from zooming the page when a field gains focus. */
+@media (pointer: coarse) {
+  .usr input, .usr select { font-size: 16px; }
+}
+
+.usr input.usr-code-input {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
-  font-size: 26px;
+  height: 52px;
+  font-size: clamp(18px, 6vw, 26px);
   font-weight: 700;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   text-align: center;
-  padding: 16px 12px;
+  padding: 0 36px;
 }
 
 .usr-code-shown {
@@ -1468,7 +1508,7 @@ body.has-cast-bar .usr-body-flush {
   cursor: pointer;
 }
 .usr-input-clear:hover { background: var(--usr-panel-2); color: var(--usr-fg); }
-.usr-code-clear { right: 10px; top: auto; bottom: 7px; transform: none; }
+.usr-code-clear { right: 10px; top: auto; bottom: 15px; transform: none; }
 .usr-searchbox input { padding-right: 32px; }
 
 /* Signed-in devices on the profile page: one row per session, the sign-out
@@ -1477,7 +1517,7 @@ body.has-cast-bar .usr-body-flush {
 .usr-device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .usr-device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .usr-device-name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.usr-device-current { font-style: normal; font-weight: 500; font-size: 11px; color: #e50914; border: 1px solid rgba(229, 9, 20, 0.5); border-radius: 999px; padding: 1px 8px; }
+.usr-device-current { font-style: normal; font-weight: 500; font-size: 11px; color: var(--usr-accent-hi); border: 1px solid rgba(10, 132, 255, 0.5); border-radius: 999px; padding: 1px 8px; }
 .usr-device-meta { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
 
 

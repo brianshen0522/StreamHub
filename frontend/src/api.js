@@ -6,7 +6,9 @@ const SESSION_STORAGE_KEY = "streamhub.session";
 const sessionListeners = new Set();
 const authFailureListeners = new Set();
 
-let refreshPromise = null;
+// Keep requests made before a sign-out from retrying as the next user.
+let sessionGeneration = 0;
+let pendingRefresh = null;
 
 /**
  * A request that got no response at all — no network, DNS down, the server
@@ -56,6 +58,7 @@ function notifySession(session) {
  * the sign-in screen through the same listeners.
  */
 export function signalAuthFailure() {
+  clearStoredSession();
   notifyAuthFailure();
 }
 
@@ -77,11 +80,13 @@ export function getStoredSession() {
 }
 
 export function setStoredSession(session) {
+  if (session.user?.id !== getStoredSession()?.user?.id) sessionGeneration++;
   window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   notifySession(session);
 }
 
 export function clearStoredSession({ notify = true } = {}) {
+  sessionGeneration++;
   window.localStorage.removeItem(SESSION_STORAGE_KEY);
   if (notify) {
     notifySession(null);
@@ -110,16 +115,14 @@ function shouldAttemptRefresh(path) {
   return !path.includes("/api/auth/login") && !path.includes("/api/auth/refresh");
 }
 
-async function performRefresh() {
-  const session = getStoredSession();
+async function performRefresh(session) {
   const refreshToken = session?.refreshToken;
   if (!refreshToken) {
-    clearStoredSession();
-    notifyAuthFailure();
+    signalAuthFailure();
     throw new Error("Session expired. Please sign in again.");
   }
 
-  const response = await fetch("/api/auth/refresh", {
+  const response = await apiFetch("/api/auth/refresh", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -129,9 +132,15 @@ async function performRefresh() {
 
   const isJson = (response.headers.get("content-type") || "").includes("application/json");
   const payload = isJson ? await response.json() : null;
-  if (!response.ok) {
-    clearStoredSession();
-    notifyAuthFailure();
+  if (getStoredSession()?.refreshToken !== refreshToken) {
+    throw new Error("Session changed during refresh.");
+  }
+  if (!response.ok || !payload?.accessToken || !payload.refreshToken) {
+    // A temporary outage or rate limit does not invalidate the credentials.
+    if (![400, 401, 403].includes(response.status)) {
+      throw new ApiError(payload?.error || "Could not renew session. Please try again.", response.status);
+    }
+    signalAuthFailure();
     throw new Error(payload?.error || "Session expired. Please sign in again.");
   }
 
@@ -149,17 +158,22 @@ export async function refreshSession() {
 }
 
 async function ensureFreshSession() {
-  if (!refreshPromise) {
-    refreshPromise = performRefresh().finally(() => {
-      refreshPromise = null;
+  const session = getStoredSession();
+  const token = session?.refreshToken;
+  if (!pendingRefresh || pendingRefresh.token !== token) {
+    const promise = performRefresh(session).finally(() => {
+      if (pendingRefresh?.promise === promise) pendingRefresh = null;
     });
+    pendingRefresh = { token, promise };
   }
-  return refreshPromise;
+  return pendingRefresh.promise;
 }
 
 export async function apiFetch(path, options = {}, attempt = 0) {
   const headers = new Headers(options.headers || {});
-  const token = getAccessToken();
+  const generation = sessionGeneration;
+  const session = getStoredSession();
+  const token = session?.accessToken;
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
   }
@@ -185,8 +199,14 @@ export async function apiFetch(path, options = {}, attempt = 0) {
     throw new OfflineError();
   }
 
-  if (response.status === 401 && attempt === 0 && shouldAttemptRefresh(path)) {
-    await ensureFreshSession();
+  if (response.status === 401 && token && attempt === 0 && shouldAttemptRefresh(path)) {
+    // Storage may also have changed in another tab.
+    const isCurrent = () => generation === sessionGeneration
+      && session.user?.id === getStoredSession()?.user?.id;
+    if (!isCurrent()) return response;
+    // Another request may already have rotated the token during this fetch.
+    if (token === getAccessToken()) await ensureFreshSession();
+    if (!isCurrent()) return response;
     return apiFetch(path, options, 1);
   }
 

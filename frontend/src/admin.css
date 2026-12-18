@@ -47,11 +47,15 @@
 .adm *::before,
 .adm *::after { box-sizing: border-box; }
 
-.adm button { font: inherit; color: inherit; border: 0; background-color: transparent; cursor: pointer; }
+:where(.adm button) { font: inherit; color: inherit; border: 0; background-color: transparent; cursor: pointer; }
 .adm input,
 .adm select,
 .adm textarea { font: inherit; }
-.adm a { color: inherit; text-decoration: none; }
+:where(.adm a) { color: inherit; text-decoration: none; }
+
+@media (pointer: coarse) {
+  .adm input, .adm select, .adm textarea { font-size: 16px; }
+}
 
 /* ── shell ─────────────────────────────────────────────────── */
 
@@ -238,6 +242,8 @@
   color: var(--adm-fg-3);
   margin-top: 1px;
 }
+
+.adm-mobile-logout { display: none; }
 
 .adm-topbar-actions {
   display: flex;
@@ -1309,6 +1315,7 @@
              12px calc(16px + var(--safe-left));
   }
   .adm-topbar-actions { width: 100%; }
+  .adm-mobile-logout { display: flex; flex: 1; }
   .adm-topbar-actions .adm-btn { flex: 1; }
 
   .adm-body {

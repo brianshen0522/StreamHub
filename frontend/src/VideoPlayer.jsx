@@ -70,14 +70,14 @@ function fullscreenSupported(frame, video) {
   return !!(frame?.requestFullscreen || frame?.webkitRequestFullscreen || video?.webkitEnterFullscreen);
 }
 
-function enterFullscreen(frame, video) {
+async function enterFullscreen(frame, video) {
   if (frame?.requestFullscreen) return frame.requestFullscreen();
   if (frame?.webkitRequestFullscreen) return Promise.resolve(frame.webkitRequestFullscreen());
   if (video?.webkitEnterFullscreen) return Promise.resolve(video.webkitEnterFullscreen());
   return Promise.reject(new Error("Fullscreen unavailable"));
 }
 
-function exitFullscreen(video) {
+async function exitFullscreen(video) {
   if (document.exitFullscreen) return document.exitFullscreen();
   if (document.webkitExitFullscreen) return Promise.resolve(document.webkitExitFullscreen());
   if (video?.webkitExitFullscreen) return Promise.resolve(video.webkitExitFullscreen());
@@ -143,6 +143,7 @@ export default function VideoPlayer({
   const seekRef = useRef(null);
   const idleTimer = useRef(null);
   const flashTimer = useRef(null);
+  const touchSurface = useRef(false);
   const tapRef = useRef({ time: 0, side: null });
   const previewVideoRef = useRef(null);
   const previewCleanupRef = useRef(null);
@@ -151,7 +152,6 @@ export default function VideoPlayer({
 
   const [videoEl, setVideoEl] = useState(null);
   const [playing, setPlaying] = useState(false);
-  const [ready, setReady] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -206,6 +206,11 @@ export default function VideoPlayer({
     flashTimer.current = window.setTimeout(() => setFlash(null), 900);
   }, []);
 
+  useEffect(() => () => {
+    window.clearTimeout(idleTimer.current);
+    window.clearTimeout(flashTimer.current);
+  }, []);
+
   /* ── media element wiring ─────────────────────────────────── */
 
   useEffect(() => {
@@ -220,14 +225,24 @@ export default function VideoPlayer({
     };
 
     const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
+    const onPause = () => { setPlaying(false); setWaiting(false); };
     const onTime = () => { setCurrentTime(videoEl.currentTime); readBuffered(); };
-    const onMeta = () => { setDuration(videoEl.duration || 0); setReady(true); };
+    const onMeta = () => setDuration(Number.isFinite(videoEl.duration) ? videoEl.duration : 0);
     const onWaiting = () => setWaiting(true);
     const onPlaying = () => { setWaiting(false); setPlaying(true); };
     const onVolume = () => { setVolume(videoEl.volume); setMuted(videoEl.muted); };
     const onRate = () => setRate(videoEl.playbackRate);
-    const onEnded = () => setPlaying(false);
+    // Native HLS can change sources without changing the hls.js prop.
+    const onEmptied = () => {
+      onPause();
+      syncPip();
+      setDuration(0);
+      setCurrentTime(0);
+      setBuffered([]);
+      setDragging(false);
+      setHoverX(null);
+      setMenu(null);
+    };
     // The PiP session can end without a usable event — swapping episodes empties
     // the element mid-session — so reconcile against the DOM rather than
     // trusting enter/leave alone, otherwise the control stays lit over a window
@@ -246,8 +261,9 @@ export default function VideoPlayer({
     videoEl.addEventListener("canplay", onCanPlay);
     videoEl.addEventListener("volumechange", onVolume);
     videoEl.addEventListener("ratechange", onRate);
-    videoEl.addEventListener("ended", onEnded);
-    videoEl.addEventListener("emptied", syncPip);
+    videoEl.addEventListener("ended", onPause);
+    videoEl.addEventListener("error", onPause);
+    videoEl.addEventListener("emptied", onEmptied);
     videoEl.addEventListener("loadstart", syncPip);
     videoEl.addEventListener("enterpictureinpicture", syncPip);
     videoEl.addEventListener("leavepictureinpicture", syncPip);
@@ -260,6 +276,7 @@ export default function VideoPlayer({
 
     // Apply the persisted preferences to a freshly mounted element.
     videoEl.volume = volume;
+    videoEl.defaultPlaybackRate = rate;
     videoEl.playbackRate = rate;
 
     return () => {
@@ -274,8 +291,9 @@ export default function VideoPlayer({
       videoEl.removeEventListener("canplay", onCanPlay);
       videoEl.removeEventListener("volumechange", onVolume);
       videoEl.removeEventListener("ratechange", onRate);
-      videoEl.removeEventListener("ended", onEnded);
-      videoEl.removeEventListener("emptied", syncPip);
+      videoEl.removeEventListener("ended", onPause);
+      videoEl.removeEventListener("error", onPause);
+      videoEl.removeEventListener("emptied", onEmptied);
       videoEl.removeEventListener("loadstart", syncPip);
       videoEl.removeEventListener("enterpictureinpicture", syncPip);
       videoEl.removeEventListener("leavepictureinpicture", syncPip);
@@ -288,10 +306,10 @@ export default function VideoPlayer({
   // A new source resets duration/position until metadata lands again.
   useEffect(() => {
     setPip(!!videoEl && document.pictureInPictureElement === videoEl);
-    setReady(false);
     setDuration(0);
     setCurrentTime(0);
     setBuffered([]);
+    setAutoLevel(-1);
     setLevels([]);
     setCurrentLevel(-1);
     setSubtitles([]);
@@ -403,12 +421,14 @@ export default function VideoPlayer({
 
   const toggleMute = useCallback(() => {
     if (!videoEl) return;
-    videoEl.muted = !videoEl.muted;
+    if (videoEl.volume === 0) applyVolume(1);
+    else videoEl.muted = !videoEl.muted;
     showFlash(videoEl.muted ? t.vpMuted : t.vpUnmuted, videoEl.muted ? <IconVolMute /> : <IconVolHigh />);
-  }, [videoEl, showFlash, t]);
+  }, [videoEl, applyVolume, showFlash, t]);
 
   const applyRate = useCallback((next) => {
     if (!videoEl) return;
+    videoEl.defaultPlaybackRate = next;
     videoEl.playbackRate = next;
     try { window.localStorage.setItem(RATE_KEY, String(next)); } catch { /* private mode */ }
     showFlash(`${next}×`, <IconSpeed />);
@@ -539,8 +559,8 @@ export default function VideoPlayer({
         case "ArrowRight": seekBy(5); break;
         case "j": seekBy(-10); break;
         case "l": seekBy(10); break;
-        case "ArrowUp": applyVolume((videoEl.volume ?? 0) + 0.1); showFlash(`${Math.round(Math.min(1, videoEl.volume + 0.1) * 100)}%`, <IconVolHigh />); break;
-        case "ArrowDown": applyVolume((videoEl.volume ?? 0) - 0.1); showFlash(`${Math.round(Math.max(0, videoEl.volume - 0.1) * 100)}%`, <IconVolLow />); break;
+        case "ArrowUp": applyVolume((videoEl.volume ?? 0) + 0.1); showFlash(`${Math.round(videoEl.volume * 100)}%`, <IconVolHigh />); break;
+        case "ArrowDown": applyVolume((videoEl.volume ?? 0) - 0.1); showFlash(`${Math.round(videoEl.volume * 100)}%`, <IconVolLow />); break;
         case "m": toggleMute(); break;
         case "f": toggleFullscreen(); break;
         case "p": void togglePip(); break;
@@ -664,7 +684,12 @@ export default function VideoPlayer({
   /* ── double-tap-to-seek on touch ──────────────────────────── */
 
   const onSurfacePointerUp = useCallback((event) => {
-    if (event.pointerType !== "touch") return;
+    if (!event.isPrimary || event.pointerType !== "touch" || blocked) return;
+    wake();
+    if (menu) {
+      setMenu(null);
+      return;
+    }
     const rect = frameRef.current?.getBoundingClientRect();
     if (!rect) return;
     const relative = (event.clientX - rect.left) / rect.width;
@@ -678,7 +703,7 @@ export default function VideoPlayer({
       return;
     }
     tapRef.current = { time: now, side };
-  }, [seekBy]);
+  }, [seekBy, wake, menu, blocked]);
 
   /* ── derived ──────────────────────────────────────────────── */
 
@@ -732,9 +757,14 @@ export default function VideoPlayer({
   return (
     <div
       ref={frameRef}
-      className={`vp${idle && playing ? " is-idle" : ""}`}
+      className={`vp${idle && playing && !menu && !dragging && !showHelp ? " is-idle" : ""}`}
       onPointerMove={wake}
-      onPointerLeave={() => { setHoverX(null); if (playing) setIdle(true); }}
+      onPointerDown={wake}
+      onPointerLeave={(event) => {
+        setHoverX(null);
+        // Touch pointers leave on every finger lift, even inside the player.
+        if (event.pointerType === "mouse" && playing) setIdle(true);
+      }}
     >
       <video ref={attachRef} className="vp-video" playsInline>
         {externalSubtitles.filter((item) => item.src).map((item) => (
@@ -752,8 +782,15 @@ export default function VideoPlayer({
       {/* click / double-click / double-tap surface */}
       <div
         className="vp-surface"
-        onClick={() => { if (!blocked) togglePlay(); }}
-        onDoubleClick={toggleFullscreen}
+        // A touch also generates click (and sometimes dblclick). Only the
+        // pointer-up handler should reveal controls or seek for those taps.
+        onPointerDown={(event) => { touchSurface.current = event.pointerType === "touch"; }}
+        onClick={() => {
+          if (touchSurface.current || blocked) return;
+          if (menu) setMenu(null);
+          else togglePlay();
+        }}
+        onDoubleClick={() => { if (!touchSurface.current && !blocked) toggleFullscreen(); }}
         onPointerUp={onSurfacePointerUp}
       />
 
@@ -822,6 +859,7 @@ export default function VideoPlayer({
           onPointerDown={onSeekPointerDown}
           onPointerMove={onSeekPointerMove}
           onPointerUp={onSeekPointerUp}
+          onLostPointerCapture={() => { setDragging(false); setHoverX(null); }}
           onPointerLeave={() => setHoverX(null)}
         >
           <div className="vp-seek-track">
@@ -904,10 +942,12 @@ export default function VideoPlayer({
             </div>
           </div>
 
-          <button type="button" className="vp-time" onClick={() => setShowRemaining((v) => !v)} title={t.vpToggleRemaining}>
-            <b>{formatTime(shownTime)}</b>
-            {" / "}
-            {showRemaining && duration ? `-${formatTime(duration - shownTime)}` : formatTime(duration)}
+          <button type="button" className={`vp-time${showRemaining ? " is-remaining" : ""}`} onClick={() => setShowRemaining((v) => !v)} title={t.vpToggleRemaining}>
+            <b className="vp-time-elapsed">{formatTime(shownTime)}</b>
+            <span className="vp-time-separator"> / </span>
+            <span className="vp-time-total">
+              {showRemaining && duration ? `-${formatTime(duration - shownTime)}` : formatTime(duration)}
+            </span>
           </button>
 
           <div className="vp-spacer" />
@@ -921,7 +961,7 @@ export default function VideoPlayer({
           {subtitleCount > 0 ? (
             <button
               type="button"
-              className={`vp-btn${subtitlesOn ? " is-on" : ""}`}
+              className={`vp-btn vp-captions${subtitlesOn ? " is-on" : ""}`}
               onClick={() => setMenu("captions")}
               title={`${t.vpCaptions} (C)`}
               aria-label={t.vpCaptions}
@@ -1154,8 +1194,6 @@ export default function VideoPlayer({
           </div>
         </div>
       ) : null}
-
-      {ready ? null : null}
     </div>
   );
 }

@@ -86,7 +86,12 @@ export default function TvSignIn({ onSession }) {
     if (!pairing || status !== "waiting") return undefined;
     const gen = generation.current;
     const interval = Math.max(2, pairing.intervalSeconds || 5) * 1000;
+    // The server consumes an approval once. A second poll could see an
+    // expired code and restart pairing before the approval reaches us.
+    let polling = false;
     const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
       let result;
       try {
         result = await apiJson("/api/auth/device/poll", {
@@ -95,6 +100,8 @@ export default function TvSignIn({ onSession }) {
         });
       } catch {
         return; // transient — the next tick asks again
+      } finally {
+        polling = false;
       }
       if (generation.current !== gen) return;
       if (result.status === "approved") {

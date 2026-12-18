@@ -60,7 +60,7 @@ function LoginPage({ onLogin, onSession, title, subtitle, allowTv = false }) {
     setSubmitting(true);
     setError("");
     try {
-      await onLogin(login, password);
+      await onLogin(login.trim(), password);
     } catch (submitError) {
       setError(readableAuthError(submitError.message));
     } finally {
@@ -89,18 +89,18 @@ function LoginPage({ onLogin, onSession, title, subtitle, allowTv = false }) {
     <div className="auth-shell">
       <div className={`auth-panel${showQr ? " auth-panel-split" : ""}`}>
         <div className="auth-half">
-          <div className="auth-mark">StreamHub</div>
+          <div className="auth-mark"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="currentColor"/><path d="M9 6.5 18 12l-9 5.5z" fill="#111318"/></svg>StreamHub</div>
           <h1>{title}</h1>
           <p>{subtitle}</p>
           <form className="auth-form" onSubmit={handleSubmit}>
-            <input value={login} onChange={(event) => setLogin(event.target.value)} placeholder="Username or email" />
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" />
+            <input name="username" aria-label="Username or email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={login} onChange={(event) => setLogin(event.target.value)} placeholder="Username or email" />
+            <input name="password" aria-label="Password" autoComplete="current-password" enterKeyHint="go" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" />
             <button type="submit" disabled={submitting}>{submitting ? "Signing in..." : "Sign In"}</button>
           </form>
-          {error ? <div className="auth-error">{error}</div> : null}
+          {error ? <div role="alert" className="auth-error">{error}</div> : null}
           {allowTv && !wide ? (
-            <button type="button" className="auth-qr-toggle" onClick={() => setQrOpen((open) => !open)}>
-              {qrOpen ? "Hide the QR code" : "Or show a QR code — scan it from a signed-in device"}
+            <button type="button" className="auth-qr-toggle" aria-expanded={showQr} onClick={() => setQrOpen((open) => !open)}>
+              {qrOpen ? "Hide the QR code" : "Sign in with a QR code"}
             </button>
           ) : null}
         </div>
@@ -190,7 +190,7 @@ function RootRouter() {
     setAuthNotice("Session expired. Please sign in again.");
     // Read at the moment of failure rather than closed over, so this does not
     // have to re-subscribe on every navigation to know where the person was.
-    navigate("/login", { state: { from: window.location.pathname + window.location.search } });
+    navigate(window.location.pathname.startsWith("/admin") ? "/admin/login" : "/login", { replace: true, state: { from: window.location.pathname + window.location.search } });
   }), [navigate]);
 
   useEffect(() => {
@@ -233,20 +233,23 @@ function RootRouter() {
   function adoptSession(payload) {
     setAuthNotice("");
     setStoredSession(payload);
-    navigate(landingFor(payload.user.role));
+    navigate(landingFor(payload.user.role), { replace: true });
   }
 
-  async function logout() {
-    try {
-      await apiJson("/api/auth/logout", {
-        method: "POST",
-        body: JSON.stringify({ refreshToken: session?.refreshToken }),
-      });
-    } catch {}
+  function logout() {
+    // A stalled network must not leave the previous account visible.
+    const refreshToken = getStoredSession()?.refreshToken;
     clearStoredSession();
     clearOfflineLibrary();
     setAuthNotice("");
-    navigate("/login");
+    navigate("/login", { replace: true });
+    if (refreshToken) {
+      void apiJson("/api/auth/logout", {
+        method: "POST",
+        body: JSON.stringify({ refreshToken }),
+        keepalive: true,
+      }).catch(() => {});
+    }
   }
 
   const loadingFallback = <div className="panel-card">Loading portal...</div>;
@@ -255,7 +258,7 @@ function RootRouter() {
     <>
     <PwaBanners />
     <Routes>
-      <Route path="/login" element={session?.user ? <Navigate to={landingFor(session.user.role)} replace /> : <div>{authNotice ? <div className="session-banner">{authNotice}</div> : null}<LoginPage onLogin={loginAs} onSession={adoptSession} allowTv title="User Sign In" subtitle="Search, watch, resume, and manage your profile." /></div>} />
+      <Route path="/login" element={session?.user ? <Navigate to={landingFor(session.user.role)} replace /> : <div>{authNotice ? <div className="session-banner">{authNotice}</div> : null}<LoginPage onLogin={loginAs} onSession={adoptSession} allowTv title="Welcome back" subtitle="Sign in to continue watching." /></div>} />
       <Route path="/admin/login" element={session?.user ? <Navigate to={session.user.role === "ADMIN" ? "/admin" : "/"} replace /> : <div>{authNotice ? <div className="session-banner">{authNotice}</div> : null}<LoginPage onLogin={loginAs} title="Admin Sign In" subtitle="Monitor providers, users, sessions, and system activity." /></div>} />
       <Route path="/admin/*" element={<ProtectedRoute session={session} role="ADMIN"><Suspense fallback={loadingFallback}><AdminPortal session={session} setSession={setSession} onLogout={logout} /></Suspense></ProtectedRoute>} />
       <Route path="/*" element={<ProtectedRoute session={session} role="USER"><Suspense fallback={loadingFallback}><UserPortal session={session} setSession={setSession} onLogout={logout} /></Suspense></ProtectedRoute>} />

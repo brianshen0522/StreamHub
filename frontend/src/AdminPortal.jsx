@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ImeSafeInput from "./ImeSafeInput.jsx";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
-import { apiFetch, apiJson, setStoredSession } from "./api.js";
+import { apiFetch, apiJson, getStoredSession, setStoredSession } from "./api.js";
 import "./admin.css";
 
 /* ── icons ─────────────────────────────────────────────────── */
@@ -1441,7 +1441,10 @@ function AccountPage({ session, setSession, setTopbar, toast }) {
     setError("");
     try {
       const payload = await apiJson("/api/auth/me/profile", { method: "PATCH", body: JSON.stringify(form) });
-      const nextSession = { ...session, user: payload.user };
+      // The PATCH may have refreshed both tokens while the form was saving.
+      const current = getStoredSession();
+      if (!current?.user || current.user.id !== session.user.id) return;
+      const nextSession = { ...current, user: payload.user };
       setStoredSession(nextSession);
       setSession(nextSession);
       toast("Account updated.");
@@ -1571,7 +1574,14 @@ export default function AdminPortal({ session, setSession, onLogout }) {
               <div className="adm-topbar-title">{topbar.title}</div>
               {topbar.sub ? <div className="adm-topbar-sub">{topbar.sub}</div> : null}
             </div>
-            <div className="adm-topbar-actions">{topbar.actions}</div>
+            <div className="adm-topbar-actions">
+              {topbar.actions}
+              {location.pathname.startsWith("/admin/account") ? (
+                <div className="adm-mobile-logout">
+                  <Btn icon={<IconLogout />} onClick={onLogout}>Sign out</Btn>
+                </div>
+              ) : null}
+            </div>
           </header>
 
           <div className="adm-body">

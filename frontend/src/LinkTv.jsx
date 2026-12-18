@@ -38,14 +38,20 @@ export default function LinkTvPage({ setTopbar, t }) {
   const [error, setError] = useState("");
   const [scanning, setScanning] = useState(false);
   const inputRef = useRef(null);
+  const lookupId = useRef(0);
 
   useEffect(() => {
     setTopbar({ title: t.linkTitle, sub: t.linkSub });
   }, [setTopbar, t]);
 
   const lookUp = useCallback(async (raw) => {
+    const id = ++lookupId.current;
     const clean = normalise(raw);
+    setCode(groupForDisplay(clean));
+    setStep(STEP_CODE);
+    setScanning(false);
     if (clean.length !== 8) {
+      setBusy(false);
       setError(t.linkBadCode);
       return;
     }
@@ -53,14 +59,16 @@ export default function LinkTvPage({ setTopbar, t }) {
     setError("");
     try {
       const found = await apiJson(`/api/auth/device/pending?code=${encodeURIComponent(clean)}`);
+      if (id !== lookupId.current) return;
       setDevice(found);
       setStep(STEP_CONFIRM);
     } catch (failure) {
+      if (id !== lookupId.current) return;
       // 404 and 400 are the same thing to the person holding the phone: this
       // code will not work, get another one.
       setError(/expired|already|not look/i.test(failure.message) ? t.linkGoneCode : failure.message);
     } finally {
-      setBusy(false);
+      if (id === lookupId.current) setBusy(false);
     }
   }, [t]);
 
@@ -81,8 +89,6 @@ export default function LinkTvPage({ setTopbar, t }) {
   // Stable, because QrScanner restarts its camera whenever this identity
   // changes and a new function every render would restart it every render.
   const handleScanned = useCallback((found) => {
-    setScanning(false);
-    setCode(`${found.slice(0, 4)}-${found.slice(4)}`);
     lookUp(found);
   }, [lookUp]);
 
@@ -97,7 +103,7 @@ export default function LinkTvPage({ setTopbar, t }) {
     try {
       await apiJson(`/api/auth/device/${approve ? "approve" : "deny"}`, {
         method: "POST",
-        body: JSON.stringify({ code: normalise(code || device?.userCode || "") }),
+        body: JSON.stringify({ code: normalise(device.userCode) }),
       });
       setStep(approve ? STEP_DONE : STEP_DENIED);
     } catch (failure) {
@@ -141,6 +147,7 @@ export default function LinkTvPage({ setTopbar, t }) {
               <button
                 type="button"
                 className="usr-btn usr-btn-primary usr-link-scan"
+                disabled={busy}
                 onClick={() => { setError(""); setScanning(true); }}
               >
                 {t.scanOpen}
@@ -149,6 +156,7 @@ export default function LinkTvPage({ setTopbar, t }) {
               <label className="usr-field" style={{ position: "relative" }}>
                 <span className="usr-label">{t.linkCodeLabel}</span>
                 <ImeSafeInput
+                  disabled={busy}
                   inputRef={inputRef}
                   className="usr-input usr-code-input"
                   value={code}
@@ -175,6 +183,7 @@ export default function LinkTvPage({ setTopbar, t }) {
                 {code ? (
                   <button
                     type="button"
+                    disabled={busy}
                     className="usr-input-clear usr-code-clear"
                     onClick={() => { setCode(""); inputRef.current?.focus(); }}
                     aria-label={t.clearInput}

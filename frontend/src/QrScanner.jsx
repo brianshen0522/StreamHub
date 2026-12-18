@@ -30,6 +30,15 @@ export default function QrScanner({ onCode, onError, t }) {
     let detector = null;
     let decodeFallback = null;
     let cancelled = false;
+    let decoding = false;
+
+    function fail() {
+      if (cancelled) return;
+      if (timer) window.clearInterval(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+      setStatus("failed");
+      onError?.(t?.scanFailed || "Could not start the camera.");
+    }
 
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -68,7 +77,8 @@ export default function QrScanner({ onCode, onError, t }) {
       // playsInline matters on iOS: without it the video takes over the screen
       // as a fullscreen player and the scanner is never seen.
       video.setAttribute("playsinline", "true");
-      await video.play().catch(() => {});
+      await video.play();
+      if (cancelled) return;
       setStatus("scanning");
 
       if ("BarcodeDetector" in window) {
@@ -78,10 +88,19 @@ export default function QrScanner({ onCode, onError, t }) {
       }
 
       timer = window.setInterval(async () => {
-        if (cancelled || doneRef.current || !videoRef.current) return;
-        const raw = detector
-          ? await readWithDetector(detector, videoRef.current)
-          : await readWithFallback();
+        if (cancelled || decoding || doneRef.current || !videoRef.current) return;
+        decoding = true;
+        let raw;
+        try {
+          raw = detector
+            ? await readWithDetector(detector, videoRef.current)
+            : await readWithFallback();
+        } catch {
+          fail();
+          return;
+        } finally {
+          decoding = false;
+        }
         // Checked again on the way out of the decode, not only on the way in.
         // Clearing the interval cannot stop a call that is already awaiting one
         // of those, so without this a frame captured before the scanner was
@@ -112,6 +131,7 @@ export default function QrScanner({ onCode, onError, t }) {
         const module = await import("jsqr");
         decodeFallback = module.default || module;
       }
+      if (cancelled || video.readyState < 2) return null;
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       const context = canvas.getContext("2d", { willReadFrequently: true });
@@ -123,7 +143,7 @@ export default function QrScanner({ onCode, onError, t }) {
       return result?.data || null;
     }
 
-    start();
+    start().catch(fail);
 
     return () => {
       cancelled = true;

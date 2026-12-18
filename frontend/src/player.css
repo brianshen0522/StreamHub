@@ -4,12 +4,12 @@
    ═══════════════════════════════════════════════════════════════ */
 
 .vp {
-  --vp-accent: #e50914;
-  --vp-accent-hi: #ff2029;
+  --vp-accent: #80befd;
+  --vp-accent-hi: #9bceff;
   --vp-fg: #fff;
-  --vp-fg-2: rgba(255, 255, 255, 0.72);
-  --vp-fg-3: rgba(255, 255, 255, 0.45);
-  --vp-panel: rgba(18, 18, 20, 0.94);
+  --vp-fg-2: rgba(255, 255, 255, 0.88);
+  --vp-fg-3: rgba(255, 255, 255, 0.65);
+  --vp-panel: rgba(19, 23, 31, 0.89);
   --vp-line: rgba(255, 255, 255, 0.12);
 
   position: relative;
@@ -31,7 +31,7 @@
 
 .vp * { box-sizing: border-box; }
 
-.vp button {
+:where(.vp) button {
   font: inherit;
   color: inherit;
   border: 0;
@@ -62,6 +62,7 @@
 /* ── surface: click / dbl-click / double-tap targets ───────── */
 
 .vp-surface {
+  touch-action: manipulation;
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -116,13 +117,14 @@
   height: 74px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.18);
   transition: transform 0.18s cubic-bezier(0.34, 1.5, 0.64, 1), background 0.15s ease, opacity 0.18s ease;
 }
 
 .vp-bigplay svg { width: 30px; height: 30px; margin-left: 3px; }
-.vp-bigplay:hover { background: var(--vp-accent); border-color: transparent; transform: scale(1.06); }
+.vp-bigplay:hover { background: rgba(32, 87, 144, 0.82); border-color: var(--vp-accent); transform: scale(1.06); }
 
 .vp-bigplay.is-hidden { opacity: 0; transform: scale(0.8); pointer-events: none; }
 
@@ -150,6 +152,7 @@
   padding: 8px 14px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.66);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   font-size: 13px;
   font-weight: 600;
@@ -171,6 +174,7 @@
   padding: 8px 12px;
   border-radius: 9px;
   background: rgba(0, 0, 0, 0.8);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border: 1px solid var(--vp-line);
   font-size: 12.5px;
@@ -199,8 +203,15 @@
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
+.vp-title, .vp-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vp-title { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
 .vp-subtitle { margin-top: 2px; font-size: 12px; color: var(--vp-fg-3); }
+
+/* Keep the gradients transparent to taps, including at the centre of
+   short portrait players where the controls overlap the play button. */
+.vp .vp-topbar, .vp .vp-controls { pointer-events: none; }
+.vp:not(.is-idle) .vp-topbar button,
+.vp:not(.is-idle) .vp-controls > * { pointer-events: auto; }
 
 .vp.is-idle .vp-topbar,
 .vp.is-idle .vp-controls {
@@ -236,9 +247,9 @@
 .vp-btn {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
   color: var(--vp-fg-2);
   transition: background 0.13s ease, color 0.13s ease, transform 0.13s ease;
 }
@@ -274,7 +285,7 @@
 
 .vp-seek {
   position: relative;
-  height: 18px;
+  height: 26px;
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -504,19 +515,24 @@
 
 /* ── settings popover ──────────────────────────────────────── */
 
-.vp-menu-anchor { position: relative; }
+/* Anchor to the control bar so optional buttons cannot push the menu
+   out of the frame. The inline player is 16:9, or 56.25% as tall as wide. */
 
 .vp-menu {
   position: absolute;
-  right: 0;
-  bottom: 44px;
-  min-width: 236px;
+  right: 8px;
+  bottom: 56px;
+  width: min(260px, 100% - 16px);
   max-height: 280px;
+  max-height: min(280px, 56.25cqw - 64px, 100dvh - 64px);
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   overflow-y: auto;
   padding: 6px;
   border-radius: 12px;
   background: var(--vp-panel);
-  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   border: 1px solid var(--vp-line);
   box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.8);
   animation: vp-menu-in 0.14s cubic-bezier(0.22, 1, 0.36, 1);
@@ -539,9 +555,9 @@
 .vp-menu-back {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   color: var(--vp-fg-2);
 }
 
@@ -553,11 +569,12 @@
   align-items: center;
   gap: 10px;
   width: 100%;
+  min-height: 44px;
   padding: 8px 9px;
   border-radius: 8px;
   font-size: 13px;
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--vp-fg-2);
   transition: background 0.11s ease, color 0.11s ease;
 }
@@ -574,7 +591,7 @@
   color: var(--vp-fg-3);
 }
 
-.vp-menu-item.is-selected { color: var(--vp-fg); }
+.vp-menu-item.is-selected { color: var(--vp-fg); background: rgba(128, 190, 253, 0.12); }
 .vp-menu-item.is-selected .vp-menu-check { opacity: 1; }
 
 .vp-menu-check {
@@ -618,6 +635,7 @@
 /* ── shortcuts sheet ───────────────────────────────────────── */
 
 .vp-help {
+  grid-template-rows: minmax(0, 1fr);
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -682,7 +700,7 @@
   .vp:fullscreen .vp-controls,
   .vp:-webkit-full-screen .vp-controls { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .vp-controls { padding: 28px 6px 8px; }
-  .vp-btn { width: 34px; height: 34px; }
+  .vp-btn { height: 42px; }
   .vp-btn svg { width: 18px; height: 18px; }
   .vp-time { padding: 0 4px; font-size: 11.5px; }
   .vp-topbar { padding: 10px 12px 28px; }
@@ -694,24 +712,36 @@
   .vp-hide-sm { display: none; }
 }
 
-@container (max-width: 560px) {
+@container (max-width: 840px) {
+  .vp-btn-wide.is-on { width: 40px; padding: 0; }
+  .vp-btn-wide.is-on span { display: none; }
+  .vp-speed { display: none; }
+}
+
+@container (max-width: 680px) {
   .vp-volume-slider { display: none; }
   .vp-hide-sm { display: none; }
 }
 
-@container (max-width: 440px) {
-  /* Speed lives in the settings menu too. Download hides unless it is
-     running — that button is the only way to cancel an active download. */
-  .vp-speed { display: none; }
-  .vp-hide-xs:not(.is-on) { display: none; }
+@container (max-width: 520px) {
+  /* Captions and downloads are also available from Settings. */
+  .vp-hide-xs:not(.is-on), .vp-captions { display: none; }
   .vp-row { gap: 2px; }
-  .vp-btn { width: 32px; height: 32px; }
   .vp-time { padding: 0 4px; font-size: 11.5px; }
-  /* The running download stays an icon here — its "46% · 178 MB" label was
-     wider than the row had left to give, and the progress hairline along
-     the top edge already tells the number's story. */
-  .vp-btn-wide.is-on { width: 32px; padding: 0; }
-  .vp-btn-wide.is-on span { display: none; }
+}
+
+@container (max-width: 460px) {
+  .vp-btn, .vp-btn-wide.is-on { width: 36px; }
+  .vp-controls { padding: 18px 6px 6px; }
+  .vp-time-total { display: none; }
+  .vp-time.is-remaining .vp-time-elapsed { display: none; }
+  .vp-time.is-remaining .vp-time-total { display: inline; }
+  .vp-time-separator { display: none; }
+}
+
+@container (max-width: 366px) {
+  .vp-btn, .vp-btn-wide.is-on { width: 32px; }
+  .vp-row { gap: 0; }
 }
 
 /* The running download's progress, as a hairline on the player's top edge. */
@@ -736,14 +766,14 @@
 .vp-cast-cta {
   padding: 12px 22px;
   border-radius: 999px;
-  background: rgba(229, 9, 20, 0.92);
+  background: rgba(26, 98, 183, 0.94);
   color: #fff;
   font-size: 15px;
   font-weight: 650;
   cursor: pointer;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
 }
-.vp-cast-cta:hover { background: #f40612; }
+.vp-cast-cta:hover { background: #1e71ce; }
 
 /* ── the handed-over full screen ─────────────────────────────
    A title arriving from another device fills this one edge to edge. CSS
@@ -847,7 +877,7 @@ body.has-immersive-player { overflow: hidden; }
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #e50914;
+  background: #80befd;
   animation: vp-driven-pulse 1.4s ease-in-out infinite;
 }
 

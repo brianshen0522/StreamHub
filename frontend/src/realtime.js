@@ -93,6 +93,7 @@ function connect() {
   });
 
   ws.addEventListener("message", (event) => {
+    if (socket !== ws) return;
     let payload;
     try {
       payload = JSON.parse(event.data);
@@ -115,10 +116,10 @@ function connect() {
   });
 
   ws.addEventListener("close", (event) => {
-    if (socket === ws) {
-      socket = null;
-      authenticated = false;
-    }
+    // A previous portal may finish closing after the new one connects.
+    if (socket !== ws) return;
+    socket = null;
+    authenticated = false;
     ownSessionId = null;
     ownDeviceName = null;
     // The receiver list only exists in the server's memory for as long as
@@ -156,6 +157,9 @@ function teardown() {
   window.clearTimeout(reconnectTimer);
   reconnectTimer = null;
   if (socket) {
+    authenticated = false;
+    ownSessionId = null;
+    ownDeviceName = null;
     try { socket.close(); } catch { /* already closing */ }
     socket = null;
   }
@@ -214,13 +218,7 @@ export function getRealtimeDeviceName() {
 /** Reconnect with a fresh token — used after the session is renewed. */
 export function resetRealtime() {
   attempts = 0;
-  if (socket) {
-    try { socket.close(); } catch { /* already closing */ }
-    socket = null;
-  }
-  authenticated = false;
-  window.clearTimeout(reconnectTimer);
-  reconnectTimer = null;
+  teardown();
   closedByUs = false;
   connect();
 }
