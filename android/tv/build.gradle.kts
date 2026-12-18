@@ -8,7 +8,7 @@ plugins {
 }
 
 /**
- * Nothing pushes updates to a sideloaded build, so "which commit is on this
+ * For sideloaded builds, "which commit is on this
  * device" is a real question with no other way to answer it. A television is the
  * device least likely to be reachable for a manual check, so the settings screen
  * shows this.
@@ -69,8 +69,8 @@ android {
         applicationId = "com.streamhub.tv"
         minSdk = 24
         targetSdk = 37
-        versionCode = 19
-        versionName = "0.8.9"
+        versionCode = 20
+        versionName = "0.9.0"
 
         buildConfigField("String", "GIT_SHA", "\"${gitSha()}\"")
         buildConfigField("String", "SERVER_URL", "\"${serverUrl()}\"")

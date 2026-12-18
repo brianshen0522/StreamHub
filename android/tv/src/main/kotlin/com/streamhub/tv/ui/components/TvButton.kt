@@ -2,6 +2,7 @@ package com.streamhub.tv.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -99,7 +100,8 @@ fun TvButton(
         style == TvButtonStyle.Primary -> TvColors.Accent
         style == TvButtonStyle.Danger -> TvColors.DangerButtonBg
         style == TvButtonStyle.Text -> Color.Transparent
-        else -> TvColors.Surface2
+        selected -> TvColors.Accent.copy(alpha = 0.35f)
+        else -> TvColors.Control
     }
     val fg = when {
         focused -> TvColors.OnFocus
@@ -118,6 +120,11 @@ fun TvButton(
             .height(h)
             .clip(TvShapes.Pill)
             .background(bg)
+            .then(
+                if (!focused && style == TvButtonStyle.Default) {
+                    Modifier.border(1.dp, if (selected) TvColors.Highlight else TvColors.InputBorder, TvShapes.Pill)
+                } else Modifier,
+            )
             .padding(horizontal = padX),
         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,

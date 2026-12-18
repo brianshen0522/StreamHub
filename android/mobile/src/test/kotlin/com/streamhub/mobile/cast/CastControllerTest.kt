@@ -154,6 +154,26 @@ class CastControllerTest {
     }
 
     @Test
+    fun `a play that loses to another remote stops waiting without blaming the device`() = runTest {
+        val rig = Rig(this)
+        runCurrent()
+        rig.receivers(tv(playing(itemUrl = "https://p/other")))
+        runCurrent()
+        rig.cast.connect("tv")
+        rig.cast.play(request())
+        assertNotNull(rig.cast.starting.value)
+
+        // Someone else's title arrives: neither the old one nor ours.
+        rig.receivers(tv(playing(itemUrl = "https://p/theirs")))
+        runCurrent()
+        assertNull(rig.cast.starting.value)
+
+        advanceTimeBy(CastController.START_TIMEOUT_MS + 1)
+        runCurrent()
+        assertNull(rig.cast.notice.value)
+    }
+
+    @Test
     fun `a play the device never takes up is reported`() = runTest {
         val rig = Rig(this)
         runCurrent()

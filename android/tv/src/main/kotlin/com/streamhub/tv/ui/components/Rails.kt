@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -89,10 +90,11 @@ data class PosterCardData(
     val unavailableReason: String? = null,
     /** The 下一集 chip (next-up continue rows). */
     val nextUp: Boolean = false,
+    val wide: Boolean = false,
 )
 
 /**
- * The poster card (PARITY §3.0 "Poster card"): 100×150 dp art with a fallback
+ * The library uses landscape art, while search keeps poster proportions. Each has a fallback
  * initial, the badge/chip/progress, a pre-drawn shadow and an inner white ring
  * that fade in on focus, a single sheen sweep on each focus, and scale 1.08
  * with a 3 dp lift (origin 50% 45%) over 240 ms.
@@ -129,13 +131,15 @@ fun TvPosterCard(
             }
         },
     )
+    val artWidth = if (card.wide) 204.dp else 100.dp
+    val artHeight = if (card.wide) 115.dp else 150.dp
     val t = target ?: own
     val focused = t.isFocused
     val glow by animateFloatAsState(if (focused) 1f else 0f, TvMotion.focus(), label = "card-glow")
     val sheen = remember { Animatable(0f) }
     val latestOnFocus by rememberUpdatedState(onFocus)
     // `on:focus`: each time the card gains focus (Home's hero follows it).
-    LaunchedEffect(focused) { if (focused) latestOnFocus?.invoke() }
+    LaunchedEffect(focused, card) { if (focused) latestOnFocus?.invoke() }
     LaunchedEffect(focused) {
         if (focused) {
             sheen.snapTo(0f)
@@ -148,15 +152,15 @@ fun TvPosterCard(
     Column(
         modifier
             .zIndex(if (focused) 2f else 0f)
-            .width(100.dp)
+            .width(artWidth)
             .tvFocusable(t, TvFocusTransform.Card),
     ) {
-        Box(Modifier.size(100.dp, 150.dp)) {
+        Box(Modifier.size(artWidth, artHeight)) {
             // The drop shadow, pre-rendered behind the artwork (`.tv-card::before`).
             Box(
                 Modifier
                     .offset(x = 4.dp, y = 12.dp)
-                    .size(92.dp, 142.dp)
+                    .size(artWidth - 8.dp, artHeight - 8.dp)
                     .tvShadow(TvShadows.Card, TvShapes.RCard) { glow },
             )
             Box(
@@ -169,9 +173,9 @@ fun TvPosterCard(
                         // z3: the sheen.
                         val p = sheen.value
                         if (focused && p > 0f && p < 1f) drawSheen(TvMotion.sheenX(p))
-                        // z4: the inner 3px ring.
+                        // Keep the white focus ring visible on bright poster artwork.
                         if (glow > 0f) {
-                            val w = 1.5.dp.toPx()
+                            val w = 2.5.dp.toPx()
                             val r = TvShapes.RCard.toPx()
                             drawRoundRect(
                                 color = TvColors.Focus.copy(alpha = glow),
@@ -191,6 +195,7 @@ fun TvPosterCard(
                         model = card.posterUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
+                        alignment = if (card.wide) BiasAlignment(0f, -0.4f) else Alignment.Center,
                         modifier = Modifier.fillMaxSize().alpha(if (card.unavailable) 0.4f else 1f),
                     )
                 }
@@ -215,7 +220,7 @@ fun TvPosterCard(
             card.title,
             TvType.CardTitle,
             Modifier.padding(top = 7.dp),
-            color = if (focused) TvColors.Text else TvColors.Text2,
+            color = TvColors.Text,
         )
         Box(Modifier.heightIn(min = 14.dp)) {
             TvText(card.subtitle, TvType.CardSub, color = if (focused) TvColors.Text2 else TvColors.Text3)
@@ -286,7 +291,7 @@ fun TvProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 
 /** A loading placeholder card (`.tv-card.tv-skeleton`): never focusable, makes the screen "loading". */
 @Composable
-fun TvSkeletonCard(modifier: Modifier = Modifier) {
+fun TvSkeletonCard(modifier: Modifier = Modifier, wide: Boolean = false) {
     val shimmer = rememberInfiniteTransition(label = "shimmer")
     val x by shimmer.animateFloat(
         initialValue = -1f,
@@ -294,10 +299,10 @@ fun TvSkeletonCard(modifier: Modifier = Modifier) {
         animationSpec = infiniteRepeatable(tween(TvMotion.ShimmerMs, easing = LinearEasing), RepeatMode.Restart),
         label = "shimmer-x",
     )
-    Column(modifier.width(100.dp).tvSkeleton()) {
+    Column(modifier.width(if (wide) 204.dp else 100.dp).tvSkeleton()) {
         Box(
             Modifier
-                .size(100.dp, 150.dp)
+                .fillMaxWidth().height(if (wide) 115.dp else 150.dp)
                 .clip(TvShapes.Card)
                 .background(TvColors.Surface)
                 .drawWithContent {
@@ -314,7 +319,7 @@ fun TvSkeletonCard(modifier: Modifier = Modifier) {
 fun homeRowAlpha(row: TvRowState): Float = when {
     row.isCurrent -> 1f
     row.isPast -> 0f
-    else -> 0.72f
+    else -> 0.88f
 }
 
 /**

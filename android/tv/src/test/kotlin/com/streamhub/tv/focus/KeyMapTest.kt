@@ -17,6 +17,7 @@ class KeyMapTest {
         }
         assertEquals(TvKey.Back, TvKeyMap.map(KeyEvent.KEYCODE_BACK))
         assertEquals(TvKey.Back, TvKeyMap.map(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(TvKey.Back, TvKeyMap.map(KeyEvent.KEYCODE_BUTTON_B))
     }
 
     @Test

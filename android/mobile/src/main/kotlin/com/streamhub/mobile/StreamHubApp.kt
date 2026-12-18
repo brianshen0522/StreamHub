@@ -399,6 +399,7 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                     LaunchedEffect(Unit) { leaveRemote() }
                 } else {
                     val ownDeviceName by container.realtime.deviceName.collectAsStateWithLifecycle()
+                    val ownSessionId by container.realtime.sessionId.collectAsStateWithLifecycle()
                     RemoteScreen(
                         target = active,
                         lost = castLost,
@@ -406,6 +407,7 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                         starting = castStarting,
                         notice = castNotice,
                         ownDeviceName = ownDeviceName,
+                        ownSessionId = ownSessionId,
                         posterUrl = posterUrl,
                         onTogglePause = container.cast::togglePause,
                         onFullscreen = container.cast::fullscreen,
@@ -426,7 +428,13 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
                                 last = container.handover.playback,
                                 positionMs = positionMs,
                             )
-                            container.cast.stopAndDisconnect()
+                            // Taking this phone's own title with it ends it
+                            // on the television. Anything else there belongs
+                            // to someone — another remote, the person on the
+                            // sofa — and putting the remote down must not
+                            // switch their screen off.
+                            if (handBack is CastController.HandBack.Play) container.cast.stopAndDisconnect()
+                            else container.cast.disconnect()
                             leaveRemote()
                             when (handBack) {
                                 is CastController.HandBack.Play -> {

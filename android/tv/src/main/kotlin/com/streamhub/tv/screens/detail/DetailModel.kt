@@ -133,7 +133,8 @@ class DetailModel(val target: DetailTarget, private val catalog: TvCatalog, priv
                 val chosen = EntryRules.entrySeason(item.seasons, progress, entry)
                 seasons = item.seasons
                 phase = DetailPhase.Ready
-                (chosen ?: item.seasons.firstOrNull())?.let { openSeasonNow(it, initial = true) }
+                val first = chosen ?: item.seasons.firstOrNull()
+                if (first == null) episodes = Load.Ready(emptyList()) else openSeasonNow(first, initial = true)
             }
             is ItemDetail.Episodes -> {
                 kind = DetailKind.Series
@@ -154,7 +155,7 @@ class DetailModel(val target: DetailTarget, private val catalog: TvCatalog, priv
 
     /** A season picked on the rail (`open_season(…, false)`). */
     fun pickSeason(s: SeasonRef) {
-        if (season?.url == s.url) return
+        if (season?.url == s.url && episodes !is Load.Failed) return
         scope.launch { openSeasonNow(s, initial = false) }
     }
 

@@ -1,6 +1,8 @@
 package com.streamhub.tv.player
 
 import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -12,7 +14,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,7 +72,7 @@ fun PlayerScreen(container: AppContainer, target: PlayTarget) {
 
 /**
  * Everything of the player route but the video: the controller on the nav
- * stack and the focus engine, its lifecycle (mount/teardown, ON_STOP/ON_START),
+ * stack and the focus engine, its lifecycle (mount/teardown, ON_PAUSE/ON_RESUME),
  * keep-screen-on, the keys and the OSD over [video]. Behaviour tests mount
  * this with a fake engine.
  */
@@ -109,34 +110,43 @@ fun PlayerLayer(
         )
     }
 
-    DisposableEffect(ctl) {
-        ctl.mount()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, ctl) {
+        // A cast can mount the route after onStart but before onResume.
+        ctl.mount(visible = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> ctl.onHidden()
+                Lifecycle.Event.ON_RESUME -> ctl.onShown()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
         onDispose {
+            lifecycle.removeObserver(observer)
             ctl.teardown()
             onTeardown()
         }
     }
 
-    // `visibilitychange`: hidden → report a pause and suspend; shown → restore.
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, ctl) {
+    // TV launchers honour the activity's window flag. Drop it immediately on
+    // pause, even when Compose stops drawing frames in the background.
+    val window = LocalActivity.current?.window
+    val awake = ctl.ui.keepScreenOn
+    DisposableEffect(window, lifecycle, awake) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> ctl.onHidden()
-                Lifecycle.Event.ON_START -> ctl.onShown()
+                Lifecycle.Event.ON_RESUME -> if (awake) window?.addFlags(flag)
+                Lifecycle.Event.ON_PAUSE -> window?.clearFlags(flag)
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
-    }
-
-    // Keep the panel awake while something is meant to be playing.
-    val view = LocalView.current
-    val awake = ctl.ui.fatal == null && ctl.ui.status != PlayerState.PAUSED && ctl.ui.status != PlayerState.ENDED
-    DisposableEffect(view, awake) {
-        view.keepScreenOn = awake
-        onDispose { view.keepScreenOn = false }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            window?.clearFlags(flag)
+        }
     }
 
     TvScreenKeys(onKeyUp = { key, _ -> ctl.onKeyUp(key) }) { press -> ctl.onKey(press) }

@@ -13,7 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -30,6 +32,7 @@ import com.streamhub.tv.screens.home.HomeScreen
 import com.streamhub.tv.screens.login.LoginScreen
 import com.streamhub.tv.screens.search.SearchScreen
 import com.streamhub.tv.sfx.SfxControl
+import com.streamhub.tv.update.TvUpdatePrompt
 import com.streamhub.tv.ui.TvCanvas
 import com.streamhub.tv.ui.components.LocalTvToast
 import com.streamhub.tv.ui.components.TvExitPrompt
@@ -102,12 +105,16 @@ fun TvApp(container: AppContainer, engine: TvFocusEngine, nav: TvNav, sfx: SfxCo
     // A phone asking this television to play something (realtime.rs
     // `on_command` "play"): replace a playing player rather than stacking a
     // second one; push over any other signed-in screen.
-    val pendingPlay by container.castReceiver.pendingPlay.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingPlay, signedIn) {
-        val target = pendingPlay ?: return@LaunchedEffect
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, signedIn) {
         if (!signedIn) return@LaunchedEffect
-        container.castReceiver.consumePendingPlay()
-        nav.playFromCast(target)
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            container.castReceiver.pendingPlay.collect { target ->
+                if (target != null && container.castReceiver.consumePendingPlay(target)) {
+                    nav.playFromCast(target)
+                }
+            }
+        }
     }
     // Signing out forgets what this set last announced and who drove it.
     LaunchedEffect(signedIn) { if (!signedIn) container.castReceiver.onSignedOut() }
@@ -115,6 +122,9 @@ fun TvApp(container: AppContainer, engine: TvFocusEngine, nav: TvNav, sfx: SfxCo
     // Silent while the player is up (player/mod.rs:222-236).
     val playerUp = signedIn && nav.current is TvRoute.Player
     LaunchedEffect(playerUp) { sfx.setPlayer(playerUp) }
+
+    // Never put an installation prompt over playback, search or details.
+    TvUpdatePrompt(container, canPrompt = !signedIn || nav.current == TvRoute.Home)
 
     TvShell(engine, nav, sfx) {
         if (!signedIn) {

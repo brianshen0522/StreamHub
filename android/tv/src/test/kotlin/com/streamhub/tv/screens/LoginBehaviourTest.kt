@@ -80,6 +80,19 @@ class LoginBehaviourTest {
     }
 
     @Test
+    fun okOnUsernameAdvancesToPasswordWithoutPosting() {
+        pending()
+        mount()
+        rig.settleUntil { rig.focused == "login-use-password" }
+        rig.ok()
+        rig.settleUntil { rig.focused == "login-username" }
+        rig.ok()
+        rig.settleUntil { rig.focused == "login-password" }
+        assertEquals(0, rig.server.count("POST", "/auth/login"))
+        assertFalse(hasText("請輸入帳號與密碼"))
+    }
+
+    @Test
     fun emptyFieldsAndWrongCredentials() {
         pending()
         rig.server.json("POST", "/auth/login", """{"error":"Invalid credentials."}""", status = 401)

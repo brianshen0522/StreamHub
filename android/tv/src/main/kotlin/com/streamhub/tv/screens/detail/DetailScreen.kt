@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -75,6 +76,7 @@ import com.streamhub.tv.screens.common.TvIcon
 import com.streamhub.tv.screens.common.TvIconPaths
 import com.streamhub.tv.screens.common.clock
 import com.streamhub.tv.screens.search.SearchSession
+import com.streamhub.tv.ui.components.ScenicBackdrop
 import com.streamhub.tv.ui.components.TvButton
 import com.streamhub.tv.ui.components.TvButtonStyle
 import com.streamhub.tv.ui.components.TvRail
@@ -121,24 +123,28 @@ fun DetailScreen(target: com.streamhub.tv.nav.DetailTarget, catalog: TvCatalog, 
     // Focus Play the first time it can actually play, or wherever focus was
     // when this screen was left (coming back from the player). A Play key
     // pressed on a card elsewhere starts the player here instead.
+    // Consume the request on entry, even if loading fails or Back is pressed before ready.
+    val autoplay = remember { TvAutoplay.take(target.provider, target.url) }
     var settled by remember { mutableStateOf(false) }
     val ready = model.ready
     LaunchedEffect(ready) {
         if (!ready || settled) return@LaunchedEffect
         settled = true
-        if (TvAutoplay.take(target.provider, target.url)) {
+        if (autoplay) {
             play(model.episode, fromStart = false, replace = true)
         } else {
             engine.afterLayout { if (!engine.restore()) engine.focusFirst(TvSelect.action("play")) }
         }
     }
 
-    // Play/PlayPause anywhere plays (resume rules); Back from deep in the rows
-    // returns to 播放 first, then leaves (detail.rs:430-449).
+    // A focused episode takes precedence over the default resume target.
     TvScreenKeys { press ->
         when (press.key) {
             TvKey.Play, TvKey.PlayPause -> if (model.ready) {
-                play(model.episode, fromStart = false, replace = false)
+                val tile = engine.focused?.takeIf { it.playable }
+                if (!press.repeat) {
+                    if (tile != null) engine.click(tile) else play(model.episode, fromStart = false, replace = false)
+                }
                 true
             } else {
                 false
@@ -213,10 +219,10 @@ private fun InfoRow(
     Column(
         Modifier
             .tvRow(row)
-            .widthIn(max = 620.dp)
+            .widthIn(max = 672.dp)
             .padding(start = TvSpace.SafeX, end = TvSpace.SafeX, bottom = 22.dp),
     ) {
-        TvText(model.title, TvType.Display.copy(letterSpacing = (-0.25).sp), maxLines = 2)
+        TvText(model.title, TvType.Display.copy(fontSize = 39.sp, letterSpacing = (-0.9).sp), maxLines = 2)
         Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             detailChips(model, ProviderNames.name(model.target.provider)).forEachIndexed { i, part ->
                 if (i > 0) TvText("·", ChipText, Modifier.padding(horizontal = 7.dp), color = TvColors.Text3)
@@ -271,13 +277,12 @@ private fun Actions(model: DetailModel, onPlay: (String?, Boolean, Boolean) -> U
     Row(
         Modifier.padding(top = 18.dp).tvFocusGroup("detail-actions"),
         horizontalArrangement = Arrangement.spacedBy(11.dp),
-        // A flex row: buttons with their own height sit at the top, not centred on the taller Play.
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TvButton(
             playLabel(model),
             onClick = { if (model.ready) onPlay(model.episode, false, false) },
-            modifier = Modifier.widthIn(min = 140.dp),
+            modifier = Modifier.widthIn(min = 140.dp, max = 274.dp),
             style = TvButtonStyle.Primary,
             action = "play",
             focusId = "detail-play",
@@ -336,7 +341,7 @@ private fun detailRowAlpha(column: TvColumnState): (TvRowState) -> Float = { r -
     if (column.hasFocus && !r.isCurrent) 0.72f else 1f
 }
 
-private val CompactTitle = TvType.RowHeading.copy(fontSize = 14.sp)
+private val CompactTitle = TvType.RowHeading.copy(fontSize = 16.sp)
 private val CompactTrack = PaddingValues(start = TvSpace.SafeX, end = TvSpace.SafeX, top = 10.dp, bottom = 12.dp)
 
 @Composable
@@ -358,8 +363,8 @@ private fun SeasonsRow(model: DetailModel, column: TvColumnState) {
     }
 }
 
-private val SegBg = Color(31, 34, 42).copy(alpha = 0.9f)
-private val SegSelectedBg = Color(229, 56, 59).copy(alpha = 0.22f)
+private val SegBg = TvColors.Control
+private val SegSelectedBg = TvColors.Accent.copy(alpha = 0.28f)
 private val OnFocusMuted = Color(11, 12, 15).copy(alpha = 0.6f)
 
 /** `.tv-btn.tv-btn-seg` (`styles.css:652-674`): 「第 N 季」 over the site's own text. */
@@ -419,7 +424,10 @@ private fun EpisodesRow(model: DetailModel, column: TvColumnState, onPlay: (Stri
     ) {
         when (eps) {
             Load.Loading -> repeat(7) { EpisodeSkeleton() }
-            is Load.Failed -> TvText(eps.message, TvType.RowCaption, color = TvColors.Danger)
+            is Load.Failed -> {
+                TvButton("重試", onClick = { model.season?.let(model::pickSeason) }, focusId = "episodes-retry")
+                TvText(eps.message, TvType.RowCaption, Modifier.widthIn(max = 680.dp), color = TvColors.Danger, maxLines = 2)
+            }
             is Load.Ready -> for (ep in eps.value) {
                 key(ep) { EpisodeTile(model, ep, selected = ep == model.episode, onClick = { onPlay(ep) }) }
             }
@@ -427,7 +435,7 @@ private fun EpisodesRow(model: DetailModel, column: TvColumnState, onPlay: (Stri
     }
 }
 
-private val TileBg = Color(31, 34, 42).copy(alpha = 0.92f)
+private val TileBg = TvColors.Control
 private val TileShadow = TvShadowSpec(8.dp, 18.dp, Color.Black.copy(alpha = 0.6f))
 private val TileProgressTrack = Color.White.copy(alpha = 0.16f)
 
@@ -451,7 +459,7 @@ internal fun episodeStatus(model: DetailModel, ep: String): Pair<Boolean, String
 /** `.tv-ep` (`styles.css:676-754`): 100 × 52 dp, label bottom-left, status, progress, selected bar. */
 @Composable
 private fun EpisodeTile(model: DetailModel, ep: String, selected: Boolean, onClick: () -> Unit) {
-    val t = rememberTvFocusTarget(focusId = "ep:$ep", selected = selected, onClick = { onClick() })
+    val t = rememberTvFocusTarget(focusId = "ep:$ep", selected = selected, playable = true, onClick = { onClick() })
     val focused = t.isFocused
     val shadow by animateFloatAsState(if (focused) 1f else 0f, TvMotion.focus(), label = "ep-shadow")
     val (done, caption) = episodeStatus(model, ep)
@@ -542,15 +550,12 @@ private fun EpisodeSkeleton() {
 
 // ── backdrop ────────────────────────────────────────────────────────────────
 
-/**
- * `.tv-backdrop.tv-backdrop-detail` (`styles.css:231-277`): one layer, always
- * shown — a full-canvas wash at .16 and the poster right-aligned at 360 × 540
- * at .7 with its left edge masked — under the detail scrim.
- */
 @Composable
 private fun DetailBackdrop(src: String?) {
     Box(Modifier.fillMaxSize().background(TvColors.Bg)) {
-        if (src != null) {
+        if (src == null) {
+            ScenicBackdrop()
+        } else {
             AsyncImage(
                 model = src,
                 contentDescription = null,
@@ -561,11 +566,12 @@ private fun DetailBackdrop(src: String?) {
                 model = src,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alignment = BiasAlignment(0f, -0.45f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(360.dp, 540.dp)
+                    .size(640.dp, 540.dp)
                     .graphicsLayer {
-                        alpha = 0.7f
+                        alpha = 0.95f
                         compositingStrategy = CompositingStrategy.Offscreen
                     }
                     .drawWithContent {

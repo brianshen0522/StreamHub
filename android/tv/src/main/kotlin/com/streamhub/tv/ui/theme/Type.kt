@@ -57,8 +57,7 @@ object TvType {
     val Display = Body.copy(fontSize = 36.sp, lineHeight = 1.05.em, fontWeight = FontWeight.ExtraBold)
     /** Title 44/1.15 w700 (modal title). */
     val Title = Body.copy(fontSize = 22.sp, lineHeight = 1.15.em, fontWeight = FontWeight.Bold)
-    /** Row heading 32/1.2 w650. */
-    val RowHeading = Body.copy(fontSize = 16.sp, lineHeight = 1.2.em, fontWeight = W650)
+    val RowHeading = Body.copy(fontSize = 18.sp, lineHeight = 1.2.em, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
     /** Meta 24/1.3 w500. */
     val Meta = Body.copy(fontSize = 12.sp, lineHeight = 1.3.em, fontWeight = FontWeight.Medium)
     /** Caption 20px. Nothing is smaller. */
@@ -78,18 +77,15 @@ object TvType {
     val Toast = Body.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     /** `.tv-badge` / `.tv-chip` 20px w700. */
     val Badge = Body.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    /** `.tv-card-title` 24px/1.3 w600 --text-2. */
-    val CardTitle = Body.copy(fontSize = 12.sp, lineHeight = 1.3.em, fontWeight = FontWeight.SemiBold, color = TvColors.Text2)
-    /** `.tv-card-sub` 20px/1.4 --text-3. */
-    val CardSub = Body.copy(fontSize = 10.sp, lineHeight = 1.4.em, color = TvColors.Text3)
+    val CardTitle = Body.copy(fontSize = 13.sp, lineHeight = 1.3.em, fontWeight = FontWeight.SemiBold)
+    val CardSub = Body.copy(fontSize = 11.sp, lineHeight = 1.4.em, color = TvColors.Text3)
     /** `.tv-row-note` 22px w500 --text-3 tnum. */
     val RowNote = Body.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium, color = TvColors.Text3, fontFeatureSettings = TabularNums)
     /** `.tv-row-caption` 24px w500 --text-3. */
     val RowCaption = Body.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = TvColors.Text3)
     /** `.tv-error` 24px --danger. */
     val Error = Body.copy(fontSize = 12.sp, color = TvColors.Danger)
-    /** `.tv-brand` 40px w800 -0.5px, accent. */
-    val Brand = Body.copy(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.25).sp, color = TvColors.Accent)
+    val Brand = Body.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.65).sp)
 }
 
 /**

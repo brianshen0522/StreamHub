@@ -69,6 +69,7 @@ fun RemoteScreen(
     starting: CastPlayRequest?,
     notice: String?,
     ownDeviceName: String?,
+    ownSessionId: String?,
     posterUrl: (String) -> String?,
     onTogglePause: () -> Boolean,
     onFullscreen: () -> Boolean,
@@ -218,7 +219,12 @@ fun RemoteScreen(
                 // whoever last drove it; showing that back — except when it is
                 // this phone — keeps two remotes from reading each other's
                 // presses as glitches.
-                val otherController = state?.controlledBy?.takeIf { it != ownDeviceName }
+                val otherController = state?.controlledBy?.takeIf {
+                    val by = state.controlledBySessionId
+                    // By id when the server gives one. Not knowing our own id
+                    // yet (mid-reconnect) is not evidence of a stranger.
+                    if (by != null) ownSessionId != null && by != ownSessionId else it != ownDeviceName
+                }
                 if (otherController != null && !lost) {
                     Text(
                         text = "Also controlled from $otherController",
@@ -262,7 +268,14 @@ fun RemoteScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        if (controllable && state.buffering) {
+                        if (controllable && state.error) {
+                            // Not paused: the device gave up on it. Play there retries.
+                            Text(
+                                text = "Could not play — press play to retry",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        } else if (controllable && state.buffering) {
                             Text(
                                 text = "Buffering…",
                                 style = MaterialTheme.typography.labelMedium,

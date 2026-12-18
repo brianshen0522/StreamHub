@@ -149,6 +149,38 @@ TV that is genuinely painful.
 The keystore and `keystore.properties` are git-ignored. Back the keystore up
 somewhere durable outside this repository; there is no store to recover it from.
 
+## Publishing Android TV updates
+
+Install the first updater-enabled TV build manually with the usual release
+key. Older builds have no update listener. A debug build signed with another
+key cannot upgrade to a release build.
+
+1. Increase `versionCode` and `versionName` in `tv/build.gradle.kts`. Configure
+   the existing release keystore and add the SDK build-tools directory containing
+   `apksigner` to PATH, or set `APKSIGNER` to its full path.
+2. From `android/`, run `./gradlew :tv:assembleRelease`, then
+   `node stage-tv-update.mjs`. Confirm the printed signing certificate matches
+   your release key. The script verifies the signature and writes a SHA-256
+   named APK and `latest.json` to the repository root's ignored `tv-releases/`.
+3. Deploy the updated server and Compose configuration once. Create
+   `tv-releases/` on the server host before starting Compose, writable only
+   by the publisher and readable by the server container. Compose mounts
+   this directory read-only. For each rollout copy the APK there first,
+   then copy the manifest as `latest.json.tmp` and rename it to `latest.json`
+   in the same directory. The APK and metadata are publicly downloadable.
+4. Allow 15 seconds for the server to detect the release and verify the
+   checksum. Check `/api/v1/updates/tv` over HTTPS. To withdraw the offer,
+   remove `latest.json`. To roll back installed clients, publish the earlier
+   source with a higher version code and the same signing key.
+
+The server signals connected TV sessions over the existing realtime socket.
+TVs also check when launched, resumed or reconnected. Prompts wait for Home
+or sign-in. The viewer can defer until the next app launch. Android may
+require permission to install from this source. After the viewer chooses
+to download, the app verifies length, SHA-256, package name, version and
+signing certificates before handing the file to Android for confirmation.
+No background service or silent installation is involved.
+
 ## Design language
 
 The phone app is stock Material 3 in Compose with **dynamic color** enabled, so it

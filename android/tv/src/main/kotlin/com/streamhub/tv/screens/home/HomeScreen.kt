@@ -128,7 +128,7 @@ fun HomeScreen(
     var heroSerial by remember { mutableIntStateOf(0) }
     var confirming by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Menu?>(null) }
-    // True while the remote is in the rows: the top bar steps aside.
+    // Keep the search action visible while browsing, but give the title visual priority.
     var browsing by remember { mutableStateOf(false) }
     // Until the first answer the screen is `[data-loading]`: the watchdog leaves focus alone.
     var firstLoading by remember { mutableStateOf(true) }
@@ -136,6 +136,7 @@ fun HomeScreen(
     val keysAtMount = remember { engine.keyCount }
 
     fun setHero(h: Hero?) {
+        if (hero == h) return
         hero = h
         heroSerial++
     }
@@ -152,7 +153,7 @@ fun HomeScreen(
                 Triple(c.await(), f.await(), h.await())
             }
             if (loader.seq != mine) return@launch
-            if (hero == null) initialHero(c, f)?.let(::setHero)
+            if (!browsing || hero == null) setHero(initialHero(c, f))
             val hd = if (h is Load.Ready) Load.Ready(dedupeHistory(h.value)) else h
             // A failed rail (server down, Wi-Fi not up yet at power-on) retries by itself with backoff.
             loader.retry?.cancel()
@@ -171,7 +172,9 @@ fun HomeScreen(
             for ((state, value) in listOf(cont to c, favs to f, hist to hd)) {
                 if (state.value != value) state.value = value
             }
+            engine.rowsChanged()
             engine.afterLayout {
+                if (loader.seq != mine || nav.current != TvRoute.Home) return@afterLayout
                 // `firstLoading` (the tvLoading marker) clears only here, once
                 // focus is decided. Tizen clears it before a 0 ms timeout, which
                 // beats its 200 ms watchdog; here the gap is a layout pass, and a
@@ -182,6 +185,10 @@ fun HomeScreen(
                 val lost = engine.focused == null
                 if (!((noKeys || lost) && engine.restore()) && engine.focused == null) {
                     engine.focusFirst(TvSelect.inRegion("rows"))
+                }
+                if (!engine.focusedWithin(TvSelect.inRegion("rows")) && menu == null && !confirming) {
+                    browsing = false
+                    setHero(initialHero(c, f))
                 }
                 firstLoading = false
             }
@@ -246,7 +253,11 @@ fun HomeScreen(
             setHero(h)
             browsing = true
         },
-        onOpen = { row, kind -> nav.push(TvRoute.Detail(targetFromRow(row, kind == RailKind.History))) },
+        onOpen = { row, kind ->
+            // The Continue rail promises immediate playback. Long OK still opens the details menu.
+            if (kind == RailKind.Continue && !row.isUnavailable) TvAutoplay.request(row.providerKey, row.itemUrl)
+            nav.push(TvRoute.Detail(targetFromRow(row, kind == RailKind.History)))
+        },
         onPlay = { row, kind ->
             TvAutoplay.request(row.providerKey, row.itemUrl)
             nav.push(TvRoute.Detail(targetFromRow(row, kind == RailKind.History)))
@@ -284,21 +295,14 @@ fun HomeScreen(
                 engine.focusLater(TvSelect.action("signout-cancel"))
             },
         )
-        HomeHero(hero, heroSerial, browsing)
-        // `.tv-rows-viewport`: top 456px to the bottom, clipped.
-        Box(Modifier.fillMaxSize().padding(top = 228.dp).clipToBounds()) {
+        HomeHero(hero, heroSerial, browsing, allEmpty)
+        // Leave the first complete rail and the next heading in view.
+        Box(Modifier.fillMaxSize().padding(top = 262.dp).clipToBounds()) {
             val column = rememberTvColumnState()
             Column(Modifier.fillMaxWidth().tvRowColumn(column, anchor = 0.dp).tvRegion("rows")) {
                 LibraryRail("繼續觀看", "home-continue", cont.value, RailKind.Continue, rails)
                 LibraryRail("我的收藏", "home-favorites", favs.value, RailKind.Favorites, rails)
                 LibraryRail("觀看紀錄", "home-history", hist.value, RailKind.History, rails)
-                if (allEmpty) {
-                    TvText(
-                        "還沒有內容。按「搜尋」找點東西來看吧。",
-                        TvType.Body.copy(color = TvColors.Text2),
-                        Modifier.padding(vertical = 4.dp, horizontal = TvSpace.SafeX),
-                    )
-                }
             }
         }
         menu?.let { m ->
@@ -394,8 +398,7 @@ private class RailActions(
 /** Home's `.tv-track` override: padding-top 22px, bottom 18px. */
 private val HomeTrackPadding = PaddingValues(start = TvSpace.SafeX, end = TvSpace.SafeX, top = 11.dp, bottom = 9.dp)
 
-/** Home's `.tv-row` padding-bottom 6px. */
-private val HomeRowPaddingBottom = 3.dp
+private val HomeRowPaddingBottom = 9.dp
 
 /** `LibraryRail`: skeletons while loading, a red caption on failure, nothing when empty. */
 @Composable
@@ -403,7 +406,7 @@ private fun LibraryRail(title: String, group: String, rows: Load<List<LibraryRow
     val row = rememberTvRowState(group)
     when (rows) {
         Load.Loading -> TvRail(title, group, row, rowPaddingBottom = HomeRowPaddingBottom, trackPadding = HomeTrackPadding) {
-            repeat(8) { TvSkeletonCard() }
+            repeat(5) { TvSkeletonCard(wide = true) }
         }
         is Load.Failed -> TvRail(title, group, row, caption = rows.message, captionIsError = true, rowPaddingBottom = HomeRowPaddingBottom) {}
         is Load.Ready -> if (rows.value.isNotEmpty()) {
@@ -428,6 +431,7 @@ private fun LibraryRail(title: String, group: String, rows: Load<List<LibraryRow
                                 unavailable = r.isUnavailable,
                                 unavailableReason = r.unavailableReason,
                                 nextUp = card.chip != null,
+                                wide = true,
                             ),
                             onOpen = { actions.onOpen(r, kind) },
                             onPlay = { actions.onPlay(r, kind) },
@@ -476,14 +480,14 @@ private fun HomeTopBar(
             .fillMaxWidth()
             .height(36.dp)
             .graphicsLayer {
-                alpha = 1f - p
-                translationY = -14.dp.toPx() * p
+                alpha = 1f - 0.3f * p
+                translationY = -4.dp.toPx() * p
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         TvBrand()
-        TvText(userName, TvType.Meta.copy(lineHeight = TvType.Body.lineHeight, color = TvColors.Text2))
+        TvText(userName, TvType.Meta.copy(lineHeight = TvType.Body.lineHeight, color = TvColors.Text2), Modifier.widthIn(max = 240.dp))
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton(
@@ -527,23 +531,19 @@ private fun TopBarIcon(color: Color, paths: List<String>) {
 
 // ── hero ─────────────────────────────────────────────────────────────────────
 
-private val HeroTitle = TvType.Display.copy(letterSpacing = (-0.25).sp)
+private val HeroTitle = TvType.Display.copy(fontSize = 39.sp, letterSpacing = (-0.9).sp)
 private val HeroMeta = TvType.Body.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium)
-private val HeroHint = TvType.Body.copy(fontSize = 11.sp, color = TvColors.Text3)
+private val HeroHint = TvType.Body.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TvColors.Text)
 
-/**
- * `.tv-hero`: bottom edge at y = 220 dp, 520 dp wide, raised 12 dp while
- * browsing. Rebuilt on every hero change ([serial]), replaying the fade-ups.
- */
 @Composable
-private fun HomeHero(hero: Hero?, serial: Int, browsing: Boolean) {
+private fun HomeHero(hero: Hero?, serial: Int, browsing: Boolean, empty: Boolean) {
     val lift by animateFloatAsState(if (browsing) 1f else 0f, TvMotion.focus(), label = "hero-lift")
     Box(
         Modifier
             .zIndex(1f)
             .fillMaxWidth()
-            .height(220.dp)
-            .graphicsLayer { translationY = -12.dp.toPx() * lift },
+            .height(if (empty) 390.dp else 239.dp)
+            .graphicsLayer { translationY = -4.dp.toPx() * lift },
     ) {
         key(serial) {
             val title = remember { Animatable(0f) }
@@ -559,8 +559,8 @@ private fun HomeHero(hero: Hero?, serial: Int, browsing: Boolean) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val line = hero?.line ?: "選一部繼續看，或按「搜尋」找新片。"
-                    if (line.isNotEmpty()) TvText(line, HeroMeta)
+                    val line = hero?.line ?: if (empty) "還沒有內容。按「搜尋」找點東西來看吧。" else "選一部繼續看，或按「搜尋」找新片。"
+                    if (line.isNotEmpty()) TvText(line, HeroMeta, Modifier.widthIn(max = 340.dp))
                     if (hero != null && hero.meta.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             // `.tv-hero-line + .tv-chip-plain::before`: "·", margin-right 16px.
@@ -590,7 +590,7 @@ private fun HomeHero(hero: Hero?, serial: Int, browsing: Boolean) {
                         )
                     }
                 }
-                hero?.hint?.let {
+                hero?.hint?.takeIf { browsing && hero.badge == null }?.let {
                     TvText(it, HeroHint, Modifier.padding(top = 7.dp).graphicsLayer { alpha = fade.value })
                 }
             }

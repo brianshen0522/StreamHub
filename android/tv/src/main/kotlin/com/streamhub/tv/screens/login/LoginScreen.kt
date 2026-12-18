@@ -2,11 +2,7 @@ package com.streamhub.tv.screens.login
 
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,10 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -50,6 +42,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -72,6 +65,7 @@ import com.streamhub.tv.focus.rememberTvFocusTarget
 import com.streamhub.tv.focus.tvFocusable
 import com.streamhub.tv.screens.common.ADMIN_REFUSAL
 import com.streamhub.tv.screens.common.friendlyError
+import com.streamhub.tv.ui.components.ScenicBackdrop
 import com.streamhub.tv.ui.components.TvBrand
 import com.streamhub.tv.ui.components.TvButton
 import com.streamhub.tv.ui.components.TvButtonStyle
@@ -304,7 +298,7 @@ fun LoginContent(
     onSubmit: () -> Unit = {},
 ) {
     Box(Modifier.fillMaxSize().background(TvColors.Bg)) {
-        LoginBlobs()
+        ScenicBackdrop()
         TvBrand(Modifier.align(Alignment.TopCenter).padding(top = 32.dp))
         // `.tv-login-stage`: margin-top 40px, centred with it; enters on every mode switch.
         key(state.mode) {
@@ -337,7 +331,7 @@ private fun PairStage(state: LoginState, onPairClick: () -> Unit, onUsePassword:
     Row(
         Modifier
             .tvFocusable(panel)
-            .size(550.dp, 260.dp)
+            .size(604.dp, 278.dp)
             .loginPanel { ring }
             .padding(start = 30.dp, end = 32.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -368,6 +362,7 @@ private fun PairStage(state: LoginState, onPairClick: () -> Unit, onUsePassword:
                 pairing?.let { "或前往 ${it.verificationUrl} 輸入" } ?: "或在手機上輸入代碼",
                 AltStyle,
                 Modifier.padding(top = 13.dp),
+                maxLines = 2,
             )
             // Exactly the server's text, on one line.
             Box(Modifier.padding(top = 3.dp).heightIn(min = (36 * 1.1).dp)) {
@@ -409,7 +404,7 @@ private fun Countdown(state: LoginState, modifier: Modifier) {
                         scaleX = fraction
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
-                    .background(TvColors.Text2),
+                    .background(TvColors.Highlight),
             )
         }
         TvText(left?.let { "${mmss(it)} 後更新代碼" }.orEmpty(), CountdownStyle)
@@ -418,9 +413,10 @@ private fun Countdown(state: LoginState, modifier: Modifier) {
 
 @Composable
 private fun PasswordStage(state: LoginState, onUsePairing: () -> Unit, onSubmit: () -> Unit) {
+    val engine = LocalTvFocus.current
     Column(
         Modifier
-            .width(320.dp)
+            .width(354.dp)
             .loginPanel { 0f }
             .padding(start = 32.dp, end = 32.dp, top = 26.dp, bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
@@ -429,7 +425,8 @@ private fun PasswordStage(state: LoginState, onUsePairing: () -> Unit, onSubmit:
         TvTextField(
             state.username,
             { state.username = it },
-            onSubmit = onSubmit,
+            onSubmit = { engine.focusFirst(TvSelect.action("password")) },
+            imeAction = ImeAction.Next,
             label = "帳號",
             action = "username",
             focusId = "login-username",
@@ -471,7 +468,7 @@ private fun PasswordStage(state: LoginState, onUsePairing: () -> Unit, onSubmit:
 
 // ── styles ───────────────────────────────────────────────────────────────────
 
-private val EyebrowStyle = TvType.Body.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.24.em, color = TvColors.Accent)
+private val EyebrowStyle = TvType.Body.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.14.em, color = TvColors.Highlight)
 private val StepStyle = TvType.Body.copy(fontSize = 13.sp, lineHeight = 1.6.em, color = TvColors.Text2)
 private val AltStyle = TvType.Body.copy(fontSize = 11.sp, color = TvColors.Text3)
 private val UserCodeStyle = TvType.Body.copy(
@@ -509,7 +506,7 @@ private fun Modifier.loginPanel(ring: () -> Float): Modifier = this
         val stroke = 1.5.dp.toPx()
         val r = LoginPanelRadius.toPx()
         onDrawWithContent {
-            drawRect(TvColors.Surface)
+            drawRect(TvColors.Surface.copy(alpha = 0.88f))
             scale(1f, h / w, pivot = Offset.Zero) { drawRect(glow, size = Size(w, w)) }
             drawContent()
             val a = ring()
@@ -525,38 +522,7 @@ private fun Modifier.loginPanel(ring: () -> Float): Modifier = this
         }
     }
 
-private val LoginPanelRadius = 14.dp
-
-/**
- * The two drifting colour blobs (`.tv-blobs`, `styles.css:763-790`): 1200px
- * circles of a closest-side radial gradient, drifting with CSS `ease-in-out`,
- * infinite and alternating (26 s and 34 s).
- */
-@Composable
-private fun LoginBlobs() {
-    val t = rememberInfiniteTransition(label = "blobs")
-    val a by t.animateFloat(0f, 1f, infiniteRepeatable(androidx.compose.animation.core.tween(26_000, easing = TvMotion.CssEaseInOut), RepeatMode.Reverse), label = "blob-a")
-    val b by t.animateFloat(0f, 1f, infiniteRepeatable(androidx.compose.animation.core.tween(34_000, easing = TvMotion.CssEaseInOut), RepeatMode.Reverse), label = "blob-b")
-    Box(Modifier.fillMaxSize().clipToBounds()) {
-        Blob(Modifier.offset(x = (-180).dp, y = (-260).dp), TvColors.Accent.copy(alpha = 0.2f)) { Offset(160f * a, 90f * a) }
-        // bottom -560px / right -320px: top-left at (960 + 160 − 600, 540 + 280 − 600).
-        Blob(Modifier.offset(x = 520.dp, y = 220.dp), TvColors.LoginBlobB) { Offset(-140f * b, -100f * b) }
-    }
-}
-
-@Composable
-private fun Blob(modifier: Modifier, color: Color, drift: () -> Offset) {
-    Box(
-        modifier
-            .size(600.dp)
-            .graphicsLayer {
-                val d = drift()
-                translationX = d.x.dp.toPx()
-                translationY = d.y.dp.toPx()
-            }
-            .drawBehind { drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)))) },
-    )
-}
+private val LoginPanelRadius = 22.dp
 
 /**
  * The QR as Tizen renders it (`login.rs` `qr_svg`): error correction M (the

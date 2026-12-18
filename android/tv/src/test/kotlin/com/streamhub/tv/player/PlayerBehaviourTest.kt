@@ -1,9 +1,12 @@
 package com.streamhub.tv.player
 
 import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import com.streamhub.tv.ScreenRig
 import androidx.compose.foundation.layout.Row
 import com.streamhub.tv.LocalTvNav
@@ -34,7 +37,7 @@ import org.robolectric.annotation.Config
 class PlayerBehaviourTest {
 
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var rig: ScreenRig
     private val engine = FakeEngine()
@@ -96,6 +99,37 @@ class PlayerBehaviourTest {
         }
         compose.runOnIdle { rig.engine.keyUp(code) }
         rig.settle(500)
+    }
+
+    @Test
+    fun systemHomeSuspendsAtPauseAndOnlyForegroundPlaybackKeepsThePanelAwake() {
+        mount()
+        val scenario = compose.activityRule.scenario
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        fun assertAwake(expected: Boolean) {
+            scenario.onActivity { assertEquals(expected, (it.window.attributes.flags and flag) != 0) }
+        }
+        assertAwake(true)
+        // Still visible under a system overlay. ON_STOP has not fired.
+        scenario.moveToState(Lifecycle.State.STARTED)
+        assertEquals("suspend", engine.calls.last())
+        assertAwake(false)
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals("restore", engine.calls.last())
+        assertAwake(true)
+        compose.runOnIdle { engine.listener!!.onState(PlayerState.PAUSED) }
+        rig.settle()
+        assertAwake(false)
+        compose.runOnIdle {
+            cast.handler!!(com.streamhub.core.model.CastCommand.Resume)
+            engine.playing()
+        }
+        rig.settle()
+        assertAwake(true)
+        rig.back()
+        rig.settleUntil { rig.focused == "open" }
+        assertAwake(false)
+        assertEquals("close", engine.calls.last())
     }
 
     @Test

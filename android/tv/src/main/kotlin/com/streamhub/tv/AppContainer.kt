@@ -79,6 +79,7 @@ class AppContainer(context: Context) {
             main = Dispatchers.Main.immediate,
             clock = { android.os.SystemClock.uptimeMillis() },
             sessionToken = { sessionStore.load()?.accessToken?.takeIf { it.isNotEmpty() } },
+            withdraw = realtime::withdrawReceiver,
             heartbeat = { api.heartbeat() },
         )
     }

@@ -38,6 +38,9 @@ sealed interface RealtimeEvent {
         val command: CastCommand,
     ) : RealtimeEvent
 
+    /** A TV release changed. Fetch metadata from the configured server. */
+    data object TvUpdate : RealtimeEvent
+
     /** A type this build does not know. A newer server can add events safely. */
     data class Unknown(val type: String) : RealtimeEvent
 }

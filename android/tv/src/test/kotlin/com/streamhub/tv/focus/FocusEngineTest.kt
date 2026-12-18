@@ -233,6 +233,33 @@ class FocusEngineTest {
     }
 
     @Test
+    fun movingAwayCancelsBothShortAndLongOk() {
+        newEngine()
+        val intents = ArrayList<TvIntent>()
+        compose.setContent {
+            TvShell(engine, nav, SfxControl.Silent()) {
+                Row(Modifier.padding(40.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    TvButton("First", onClick = { intents.add(it) }, action = "first", longPress = true, autofocus = true)
+                    TvButton("Next", onClick = {}, action = "next")
+                }
+            }
+        }
+        settle()
+        for (hold in listOf(100L, 800L)) {
+            compose.runOnIdle {
+                engine.keyDown(KeyEvent.KEYCODE_DPAD_CENTER, false)
+                engine.keyDown(KeyEvent.KEYCODE_DPAD_RIGHT, false)
+                engine.keyUp(KeyEvent.KEYCODE_DPAD_RIGHT)
+            }
+            settle(hold)
+            compose.runOnIdle { engine.keyUp(KeyEvent.KEYCODE_DPAD_CENTER) }
+            assertEquals("next", focusedId)
+            assertTrue(intents.isEmpty())
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+        }
+    }
+
+    @Test
     fun aTextFieldLeavesOnlyFromTheEdgeTheCaretIsAt() {
         newEngine()
         var value by mutableStateOf(TextFieldValue("abc", TextRange(1)))
@@ -255,8 +282,12 @@ class FocusEngineTest {
         // Backspace edits; it is not Back.
         compose.runOnIdle { assertFalse(engine.keyDown(KeyEvent.KEYCODE_DEL, false)) }
         assertFalse(engine.exitPromptOpen)
-        // OK submits.
-        press(KeyEvent.KEYCODE_ENTER)
+        // Holding OK should submit exactly once.
+        compose.runOnIdle {
+            engine.keyDown(KeyEvent.KEYCODE_ENTER, false)
+            engine.keyDown(KeyEvent.KEYCODE_ENTER, true)
+            engine.keyUp(KeyEvent.KEYCODE_ENTER)
+        }
         assertEquals(1, submitted)
 
         // Caret at the end: Right leaves.

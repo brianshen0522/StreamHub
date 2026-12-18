@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.streamhub.tv.ui.theme.TvColors
 import com.streamhub.tv.ui.theme.TvText
 import com.streamhub.tv.ui.theme.TvType
 
@@ -93,12 +94,12 @@ fun TvLogoMark(modifier: Modifier = Modifier, size: Dp = 23.dp) {
             addPath(playPath)
             transform(Matrix().apply { scale(k, k) })
         }
-        // feDropShadow stdDeviation 28.16, #FF2733 at .45.
+        // Soft halo behind the play mark.
         val sigma = 28.16f * k
         if (sigma > 0.5f) {
             drawIntoCanvas { c ->
                 val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color(0xFFFF2733).copy(alpha = 0.45f).toArgb()
+                    color = TvColors.Accent.copy(alpha = 0.45f).toArgb()
                     maskFilter = BlurMaskFilter(sigma * 2f, BlurMaskFilter.Blur.NORMAL)
                 }
                 c.nativeCanvas.drawPath(mark.asAndroidPath(), paint)

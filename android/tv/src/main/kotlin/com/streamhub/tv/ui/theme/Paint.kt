@@ -95,12 +95,19 @@ object TvGradients {
         1f to Color.Black,
     )
 
+    val ScenicScrim = cssLinearGradient(
+        180f,
+        0f to TvColors.bg(0.68f),
+        0.42f to TvColors.bg(0.25f),
+        1f to TvColors.bg(0.94f),
+    )
+
     /** Home scrim, layer 2: left→right. */
     val HomeScrimLeft: Brush = cssLinearGradient(
         90f,
         0f to TvColors.Bg,
-        0.40f to TvColors.bg(0.92f),
-        0.62f to TvColors.bg(0.55f),
+        0.30f to TvColors.bg(0.85f),
+        0.58f to TvColors.bg(0.48f),
         0.76f to TvColors.bg(0.1f),
         0.86f to TvColors.bg(0f),
         1f to TvColors.bg(0f),
@@ -127,8 +134,8 @@ object TvGradients {
     val DetailScrimLeft: Brush = cssLinearGradient(
         90f,
         0f to TvColors.Bg,
-        0.30f to TvColors.Bg,
-        0.48f to TvColors.bg(0.9f),
+        0.24f to TvColors.Bg,
+        0.48f to TvColors.bg(0.78f),
         0.68f to TvColors.bg(0.35f),
         0.84f to TvColors.bg(0.05f),
         1f to TvColors.bg(0.05f),

@@ -77,7 +77,7 @@ fun TvModal(
                 .width(if (menu) 380.dp else 430.dp)
                 .tvShadow(TvShadows.Modal, TvShapes.RPanel)
                 .clip(TvShapes.Panel)
-                .background(TvColors.Surface2)
+                .background(TvColors.Surface2.copy(alpha = 0.95f))
                 .border(0.5.dp, TvColors.ModalBorder, TvShapes.Panel)
                 .padding(start = 36.dp, end = 36.dp, top = 32.dp, bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

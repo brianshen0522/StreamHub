@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -174,8 +175,28 @@ class TvCastReceiverTest {
         assertEquals("線路1", t.source!!.sourceLabel)
         assertEquals("https://d/1", t.seasonUrl)
         assertEquals("", t.mediaType)
-        r.receiver.consumePendingPlay()
+        assertTrue(r.receiver.consumePendingPlay(t))
+        assertFalse(r.receiver.consumePendingPlay(t))
         assertNull(r.receiver.pendingPlay.value)
+    }
+
+    @Test
+    fun stopCancelsQueuedPlaybackAndAStaleCollectorCannotClaimTheNewerRequest() = runTest {
+        val r = Rig(this)
+        runCurrent()
+        val request = CastPlayRequest(streamUrl = "a", title = "A")
+        r.events.emit(RealtimeEvent.Command("s", null, CastCommand.Play(request)))
+        runCurrent()
+        val first = r.receiver.pendingPlay.value!!
+        r.events.emit(RealtimeEvent.Command("s", null, CastCommand.Play(request.copy(streamUrl = "b"))))
+        runCurrent()
+        val second = r.receiver.pendingPlay.value!!
+        assertFalse(r.receiver.consumePendingPlay(first))
+        assertEquals(second, r.receiver.pendingPlay.value)
+        r.events.emit(RealtimeEvent.Command("s", null, CastCommand.Stop))
+        runCurrent()
+        assertNull(r.receiver.pendingPlay.value)
+        assertFalse(r.receiver.consumePendingPlay(second))
     }
 
     @Test

@@ -220,7 +220,10 @@ class TvFocusEngine(
     /** Feed every key event here from `Activity.dispatchKeyEvent`. True = consumed. */
     fun onKeyEvent(event: KeyEvent): Boolean = when (event.action) {
         KeyEvent.ACTION_DOWN -> keyDown(event.keyCode, event.repeatCount > 0)
-        KeyEvent.ACTION_UP -> keyUp(event.keyCode)
+        KeyEvent.ACTION_UP -> {
+            if (event.isCanceled && TvKeyMap.map(event.keyCode) == TvKey.Enter) press = null
+            keyUp(event.keyCode)
+        }
         else -> false
     }
 
@@ -244,7 +247,7 @@ class TvFocusEngine(
             // Backspace edits the field; it is not Back here.
             if (keyCode == KeyEvent.KEYCODE_DEL) return false
             if (key == TvKey.Enter) {
-                hooks.submit()
+                if (!repeat) hooks.submit()
                 return true
             }
             if (key == TvKey.Left || key == TvKey.Right) {
@@ -297,12 +300,14 @@ class TvFocusEngine(
             }
             TvKey.Play, TvKey.PlayPause -> {
                 val el = focused?.takeIf { usable(it) && it.playable } ?: return false
+                if (repeat) return true
                 sounds.play(Sound.Select)
                 click(el, TvIntent.Play)
                 true
             }
             TvKey.Red -> {
                 val el = focused?.takeIf { usable(it) && it.favable } ?: return false
+                if (repeat) return true
                 sounds.play(Sound.Select)
                 click(el, TvIntent.Favorite)
                 true
@@ -321,7 +326,7 @@ class TvFocusEngine(
                 val p = press
                 press = null
                 // A short press clicks now; a long one already fired.
-                if (p != null && !p.fired && p.target.isAttached) click(p.target)
+                if (p != null && !p.fired && p.target === focused && usable(p.target)) click(p.target)
             }
         }
         return consumedDowns.remove(keyCode)
@@ -343,7 +348,7 @@ class TvFocusEngine(
                     val p = press
                     if (p != null && p.gen == gen && !p.fired) {
                         p.fired = true
-                        if (p.target.isAttached) click(p.target, TvIntent.LongPress)
+                        if (p.target === focused && usable(p.target)) click(p.target, TvIntent.LongPress)
                     }
                 }
             }
@@ -356,6 +361,7 @@ class TvFocusEngine(
     }
 
     private fun handleBack(h: TvKeyHandler?) {
+        press = null
         buffer.clear()
         sounds.play(Sound.Back)
         if (h != null && h.onKey(TvKeyPress(TvKey.Back, false, KeyEvent.KEYCODE_BACK))) return
@@ -429,6 +435,8 @@ class TvFocusEngine(
     private fun focusElement(el: TvFocusTarget, remember: Boolean) {
         val previous = focusedTarget
         if (previous != null && previous !== el) {
+            // A held OK belongs to the original card. Moving away cancels both the click and the timer.
+            press = null
             previous.setFocused(false)
             previous.bump = null
         }
@@ -463,6 +471,15 @@ class TvFocusEngine(
     internal fun onComposeFocus(target: TvFocusTarget) {
         textHasComposeFocus = true
         if (focusedTarget !== target && target.isAttached) focusElement(target, true)
+    }
+
+    // A provider above the focused rail can finish late and collapse to a
+    // caption. Re-anchor the rail after layout, without changing selection.
+    internal fun rowsChanged() = afterLayout {
+        focused?.takeIf { usable(it) && !it.inScope() }?.let {
+            reveal(it)
+            if (!screenLoading(includeSkeletons = true) || it.row() == null) scheduleReplay()
+        }
     }
 
     private fun scheduleReveal(el: TvFocusTarget) {

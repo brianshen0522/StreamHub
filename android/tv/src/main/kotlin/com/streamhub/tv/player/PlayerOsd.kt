@@ -190,12 +190,13 @@ private fun BoxScope.DriverBadge(name: String) {
             .graphicsLayer { alpha = fade() }
             .widthIn(max = 360.dp)
             .clip(TvShapes.Pill)
-            .background(Color(21, 23, 28).copy(alpha = 0.86f))
+            .background(TvColors.Control)
+            .border(0.5.dp, TvColors.ModalBorder, TvShapes.Pill)
             .padding(start = 10.dp, end = 13.dp, top = 5.dp, bottom = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(6.dp).graphicsLayer { alpha = dot() }.clip(CircleShape).background(TvColors.Accent))
+        Box(Modifier.size(6.dp).graphicsLayer { alpha = dot() }.clip(CircleShape).background(TvColors.Highlight))
         TvText(driverCaption(name), TvType.Meta, color = TvColors.Text)
     }
 }
@@ -288,7 +289,8 @@ private fun StatusPill(text: String) {
             .padding(bottom = 9.dp)
             .graphicsLayer { alpha = fade() }
             .clip(TvShapes.Pill)
-            .background(Color.White.copy(alpha = 0.1f))
+            .background(TvColors.Control)
+            .border(0.5.dp, TvColors.ModalBorder, TvShapes.Pill)
             .padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +336,7 @@ private fun Scrubber(ui: PlayerUi) {
             Box(
                 Modifier.fillMaxSize()
                     .graphicsLayer { scaleX = fill; transformOrigin = TransformOrigin(0f, 0.5f) }
-                    .background(TvColors.Accent),
+                    .background(TvColors.Highlight),
             )
             if (ui.buffering && ui.fatal == null) BusyLine()
         }
@@ -429,14 +431,15 @@ private fun VpPill(
         Modifier
             .tvFocusable(t, PillFocus)
             .widthIn(min = minWidth)
-            .height(36.dp)
+            .height(40.dp)
             .clip(TvShapes.Pill)
-            .background(if (t.isFocused) TvColors.Focus else if (primary) TvColors.Accent else TvColors.Surface2)
-            .padding(horizontal = 17.dp),
+            .background(if (t.isFocused) TvColors.Focus else if (primary) TvColors.Accent else TvColors.Control)
+            .border(0.5.dp, TvColors.ModalBorder, TvShapes.Pill)
+            .padding(horizontal = 19.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) VpIcon(icon, 15.dp, fg)
+        if (icon != null) VpIcon(icon, 17.dp, fg)
         TvText(text, PillText, color = fg)
     }
 }
@@ -547,7 +550,7 @@ private fun EpisodeTile(label: String, focused: Boolean, current: Boolean, info:
             }
             .size(130.dp, 75.dp)
             .clip(TvShapes.Card)
-            .background(if (focused) TvColors.Focus else TvColors.Surface2),
+            .background(if (focused) TvColors.Focus else TvColors.Control),
     ) {
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 11.dp)) {
             TvText(
@@ -560,7 +563,7 @@ private fun EpisodeTile(label: String, focused: Boolean, current: Boolean, info:
                 TvType.Body.copy(fontSize = 11.sp, lineHeight = 1.3.em, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal),
                 color = when {
                     focused -> TvColors.bg(0.66f)
-                    current -> TvColors.Accent
+                    current -> TvColors.Highlight
                     else -> TvColors.Text2
                 },
                 modifier = Modifier.padding(top = 3.dp).heightIn(min = 14.5.dp),
@@ -573,7 +576,7 @@ private fun EpisodeTile(label: String, focused: Boolean, current: Boolean, info:
                 .height(3.dp)
                 .background(if (focused) TvColors.bg(0.14f) else Color.White.copy(alpha = 0.14f)),
         ) {
-            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = fill; transformOrigin = TransformOrigin(0f, 0.5f) }.background(TvColors.Accent))
+            Box(Modifier.fillMaxSize().graphicsLayer { scaleX = fill; transformOrigin = TransformOrigin(0f, 0.5f) }.background(TvColors.Highlight))
         }
     }
 }
@@ -581,7 +584,7 @@ private fun EpisodeTile(label: String, focused: Boolean, current: Boolean, info:
 // ── up next ────────────────────────────────────────────────────────────────
 
 private val UpNextShadow = TvShadowSpec(12.dp, 30.dp, Color.Black.copy(alpha = 0.55f))
-private val UpNextGradient = cssLinearGradient(135f, 0f to TvColors.CardFallbackTop, 1f to TvColors.CardFallbackBottom)
+private val UpNextGradient = cssLinearGradient(135f, 0f to TvColors.CardFallbackTop.copy(alpha = 0.92f), 1f to TvColors.CardFallbackBottom.copy(alpha = 0.94f))
 
 @Composable
 private fun BoxScope.UpNextCardView(card: UpNextCard) {
@@ -603,7 +606,7 @@ private fun BoxScope.UpNextCardView(card: UpNextCard) {
             .width(320.dp)
             .clip(TvShapes.Panel)
             .background(UpNextGradient)
-            .border(0.5.dp, Color.White.copy(alpha = 0.08f), TvShapes.Panel)
+            .border(0.5.dp, TvColors.ModalBorder, TvShapes.Panel)
             .padding(start = 14.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(15.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -617,7 +620,7 @@ private fun BoxScope.UpNextCardView(card: UpNextCard) {
                 val c = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(Color.White.copy(alpha = 0.16f), r, c, style = Stroke(stroke))
                 drawArc(
-                    TvColors.Focus,
+                    TvColors.Highlight,
                     startAngle = -90f,
                     sweepAngle = 360f * drain,
                     useCenter = false,
@@ -646,7 +649,7 @@ private fun BoxScope.UpNextCardView(card: UpNextCard) {
 
 // ── modals ─────────────────────────────────────────────────────────────────
 
-private val PanelGradient = cssLinearGradient(160f, 0f to TvColors.Surface2, 0.7f to TvColors.Surface, 1f to TvColors.Surface)
+private val PanelGradient = cssLinearGradient(160f, 0f to TvColors.Surface2.copy(alpha = 0.96f), 1f to TvColors.Surface.copy(alpha = 0.94f))
 private val PanelShadow = TvShadowSpec(16.dp, 40.dp, Color.Black.copy(alpha = 0.6f))
 
 @Composable
@@ -671,7 +674,7 @@ private fun VpModal(minWidth: Dp, centred: Boolean, content: @Composable ColumnS
                 .width(IntrinsicSize.Max)
                 .clip(TvShapes.Panel)
                 .background(PanelGradient)
-                .border(0.5.dp, Color.White.copy(alpha = 0.07f), TvShapes.Panel)
+                .border(0.5.dp, TvColors.ModalBorder, TvShapes.Panel)
                 .padding(start = 32.dp, end = 32.dp, top = 28.dp, bottom = 30.dp),
             horizontalAlignment = if (centred) Alignment.CenterHorizontally else Alignment.Start,
             content = content,
@@ -720,7 +723,7 @@ private fun SourceRowView(i: Int, row: SourceRow, current: Boolean, actions: Pla
             .fillMaxWidth()
             .height(36.dp)
             .clip(TvShapes.Pill)
-            .background(if (focused) TvColors.Focus else TvColors.Surface2)
+            .background(if (focused) TvColors.Focus else TvColors.Control)
             .padding(start = 18.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -741,7 +744,7 @@ private fun SourceRowView(i: Int, row: SourceRow, current: Boolean, actions: Pla
         }
         if (current) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(5.dp).clip(CircleShape).background(TvColors.Accent))
+                Box(Modifier.size(5.dp).clip(CircleShape).background(TvColors.Highlight))
                 Spacer(Modifier.width(5.dp))
                 TvText("播放中", TvType.Body.copy(fontSize = 11.sp, lineHeight = 1.em, fontWeight = FontWeight.SemiBold), color = if (focused) dim else TvColors.Text2)
             }
@@ -753,10 +756,10 @@ private fun SourceRowView(i: Int, row: SourceRow, current: Boolean, actions: Pla
 private fun ErrorPanel(actions: PlayerActions) {
     VpModal(minWidth = 380.dp, centred = true) {
         Box(
-            Modifier.padding(bottom = 12.dp).size(42.dp).border(2.dp, TvColors.Accent, CircleShape),
+            Modifier.padding(bottom = 12.dp).size(42.dp).border(2.dp, TvColors.Highlight, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            TvText("!", TvType.Body.copy(fontSize = 24.sp, lineHeight = 1.em, fontWeight = FontWeight.ExtraBold), color = TvColors.Accent)
+            TvText("!", TvType.Body.copy(fontSize = 24.sp, lineHeight = 1.em, fontWeight = FontWeight.ExtraBold), color = TvColors.Highlight)
         }
         TvText("無法播放", TvType.Title, textAlign = TextAlign.Center)
         TvText(

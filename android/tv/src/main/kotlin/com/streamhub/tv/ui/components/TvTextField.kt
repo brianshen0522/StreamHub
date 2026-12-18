@@ -95,7 +95,7 @@ fun TvTextField(
                 .height(height)
                 .clip(TvShapes.Pill)
                 .background(if (focused) TvColors.Surface2 else TvColors.InputBg)
-                .border(1.dp, if (focused) TvColors.Focus else TvColors.InputBorder, TvShapes.Pill)
+                .border(if (focused) 2.dp else 1.dp, if (focused) TvColors.Focus else TvColors.InputBorder, TvShapes.Pill)
                 .padding(contentPadding),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -111,12 +111,13 @@ fun TvTextField(
                     },
                 singleLine = true,
                 textStyle = style,
-                cursorBrush = SolidColor(TvColors.Text),
+                cursorBrush = SolidColor(TvColors.Highlight),
                 visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
                 keyboardActions = KeyboardActions(
                     onDone = { latestSubmit() },
                     onSearch = { latestSubmit() },
+                    onNext = { latestSubmit() },
                     onGo = { latestSubmit() },
                     onSend = { latestSubmit() },
                 ),

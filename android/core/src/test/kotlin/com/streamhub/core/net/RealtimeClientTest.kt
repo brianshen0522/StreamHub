@@ -129,6 +129,15 @@ class RealtimeClientTest {
     }
 
     @Test
+    fun `TV release events only tell the client to refetch`() = runBlocking {
+        server.enqueue(serverSocket { socket ->
+            socket.send("""{"type":"ready"}""")
+            socket.send("""{"type":"tv-update","url":"https://ignored.invalid"}""")
+        })
+        assertEquals(RealtimeEvent.TvUpdate, withTimeout(5_000) { client().events().first() })
+    }
+
+    @Test
     fun `an unknown event type does not break the stream`() = runBlocking {
         server.enqueue(
             serverSocket { socket ->

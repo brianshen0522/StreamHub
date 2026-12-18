@@ -94,6 +94,37 @@ class SearchDetailFocusTest {
     }
 
     @Test
+    fun upFromTheFirstPlayableRailSkipsUnavailableProviders() {
+        start(TvRoute.Search)
+        compose.runOnIdle { SearchSession.query = TextFieldValue("rick") }
+        remote.ok()
+        compose.runOnIdle {
+            catalog.fail("movieffm", "offline")
+            catalog.answer("777tv", emptyList())
+            catalog.answer("dramasq", searchItems("dramasq", 7))
+            catalog.answer("chinaq", emptyList())
+        }
+        remote.settle()
+        remote.down()
+        repeat(6) { remote.right() }
+        assertEquals("s:dramasq:https://dramasq.example/v/7", remote.focusedId)
+        remote.up()
+        assertEquals("search-input", remote.focusedId)
+    }
+
+    @Test
+    fun downWhileLoadingReplaysWhenResultsArrive() {
+        start(TvRoute.Search)
+        compose.runOnIdle { SearchSession.query = TextFieldValue("rick") }
+        remote.ok()
+        remote.down()
+        assertEquals("search-input", remote.focusedId)
+        compose.runOnIdle { catalog.answer("movieffm", searchItems("movieffm", 4)) }
+        remote.settle()
+        assertEquals("s:movieffm:https://movieffm.example/v/1", remote.focusedId)
+    }
+
+    @Test
     fun backFromTheResultsGoesToTheFieldThenLeaves() {
         start(TvRoute.Search)
         compose.runOnIdle { nav.reset() }
@@ -196,6 +227,33 @@ class SearchDetailFocusTest {
         remote.settle(800)
         assertEquals(loadsBefore + 1, catalog.itemCalls.size)
         assertEquals("ep:4", remote.focusedId)
+    }
+
+    @Test
+    fun failedSeasonCanBeRetriedWithoutLeavingDetail() {
+        val target = series()
+        catalog.seasonErrors["s1"] = IllegalStateException("offline")
+        start(TvRoute.Detail(target))
+        compose.runOnIdle { engine.focusFirst(com.streamhub.tv.focus.TvSelect.id("episodes-retry")) }
+        assertEquals("episodes-retry", remote.focusedId)
+        catalog.seasonErrors.clear()
+        remote.ok()
+        remote.settle()
+        assertEquals("detail-play", remote.focusedId)
+        remote.down()
+        remote.down()
+        assertEquals("ep:3", remote.focusedId)
+    }
+
+    @Test
+    fun mediaPlayUsesTheHighlightedEpisode() {
+        start(TvRoute.Detail(series()))
+        remote.down()
+        remote.down()
+        remote.right()
+        assertEquals("ep:4", remote.focusedId)
+        remote.press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertEquals("4", compose.runOnIdle { (nav.current as TvRoute.Player).target.episodeLabel })
     }
 
     @Test

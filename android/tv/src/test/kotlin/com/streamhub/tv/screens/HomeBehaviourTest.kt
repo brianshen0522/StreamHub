@@ -145,6 +145,14 @@ class HomeBehaviourTest {
     }
 
     @Test
+    fun okOnContinueRequestsThePlaybackPromisedByTheHint() {
+        loaded()
+        rig.ok()
+        assertTrue(rig.nav.current is TvRoute.Detail)
+        assertTrue(TvAutoplay.take("777tv", "https://777tv.test/glory"))
+    }
+
+    @Test
     fun thePlayKeyRequestsAutoplayAndOpensDetail() {
         loaded()
         rig.press(KeyEvent.KEYCODE_MEDIA_PLAY)

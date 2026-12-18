@@ -1,5 +1,6 @@
 package com.streamhub.tv.screens.search
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -54,9 +57,11 @@ import com.streamhub.tv.screens.common.TvIcon
 import com.streamhub.tv.screens.common.TvIconPaths
 import com.streamhub.tv.screens.common.toggleFavoriteWithToast
 import com.streamhub.tv.ui.components.LocalTvToast
+import com.streamhub.tv.ui.components.ScenicBackdrop
 import com.streamhub.tv.ui.components.PosterCardData
 import com.streamhub.tv.ui.components.TvButton
 import com.streamhub.tv.ui.components.TvButtonSize
+import com.streamhub.tv.ui.components.TvButtonStyle
 import com.streamhub.tv.ui.components.TvPosterCard
 import com.streamhub.tv.ui.components.TvRail
 import com.streamhub.tv.ui.components.TvSkeletonCard
@@ -104,10 +109,15 @@ fun SearchScreen(catalog: TvCatalog, api: StreamHubApi, recents: RecentStore) {
     }
 
     val groups = SearchSession.groups
+    LaunchedEffect(groups) { if (groups.isNotEmpty()) engine.rowsChanged() }
     val showRecents = groups.isEmpty() && recentList.isNotEmpty()
     val firstRow: TvRowState? = when {
         showRecents -> rowState(RECENT_ROW)
-        else -> groups.firstOrNull()?.let { rowState(it.key) }
+        // A skeleton or provider error has no focus target.
+        else -> groups.firstOrNull { group ->
+            val state = group.state
+            state is Load.Ready && state.value.isNotEmpty()
+        }?.let { rowState(it.key) }
     }
 
     // Back from the results returns to the field first; Up from the first row
@@ -127,14 +137,27 @@ fun SearchScreen(catalog: TvCatalog, api: StreamHubApi, recents: RecentStore) {
         }
     }
 
+    // The field keeps focus after a search, so the keyboard would stay up over
+    // the results and keep the D-pad for itself. Typing again brings it back.
+    val keyboard = LocalSoftwareKeyboardController.current
     val submit = {
+        if (SearchSession.query.text.isNotBlank()) keyboard?.hide()
         SearchSession.run(SearchSession.query.text, catalog, recents)
         recentList = SearchSession.recent(recents)
     }
     val field = rememberTvFocusTarget(focusId = "search-input", action = "q", autofocus = !hadResults)
 
-    Box(Modifier.fillMaxSize()) {
-        // The bar (a form): top 32, sides 48, 48 high, gap 12, z2.
+    Box(Modifier.fillMaxSize().background(TvColors.Bg)) {
+        if (groups.isEmpty()) {
+            ScenicBackdrop()
+            Box(Modifier.fillMaxSize().background(TvColors.bg(0.45f)))
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(0f to TvColors.Surface2, 0.5f to TvColors.Bg),
+                ),
+            )
+        }
         Row(
             Modifier
                 .zIndex(2f)
@@ -144,7 +167,7 @@ fun SearchScreen(catalog: TvCatalog, api: StreamHubApi, recents: RecentStore) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.width(620.dp)) {
+            Box(Modifier.weight(1f)) {
                 TvTextField(
                     value = SearchSession.query,
                     onValueChange = { SearchSession.query = it },
@@ -163,7 +186,7 @@ fun SearchScreen(catalog: TvCatalog, api: StreamHubApi, recents: RecentStore) {
                     size = 18.dp,
                 )
             }
-            TvButton("搜尋", onClick = { submit() }, action = "search-submit", height = 40.dp)
+            TvButton("搜尋", onClick = { submit() }, action = "search-submit", style = TvButtonStyle.Primary, height = 44.dp, paddingX = 28.dp)
         }
 
         // The results: from 100 dp to the bottom, clipped.
@@ -184,6 +207,7 @@ fun SearchScreen(catalog: TvCatalog, api: StreamHubApi, recents: RecentStore) {
                                 key(r) {
                                     TvButton(
                                         r,
+                                        modifier = Modifier.widthIn(max = 300.dp),
                                         onClick = {
                                             SearchSession.query = TextFieldValue(r, TextRange(r.length))
                                             SearchSession.run(r, catalog, recents)

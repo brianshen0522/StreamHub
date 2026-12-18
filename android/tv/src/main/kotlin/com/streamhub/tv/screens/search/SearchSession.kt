@@ -102,6 +102,9 @@ object SearchSession {
     fun run(q: String, catalog: TvCatalog, store: RecentStore) {
         val text = q.trim()
         if (text.isEmpty()) return
+        // A new query replaces outstanding requests and starts at page one.
+        job.cancelChildren()
+        shown.clear()
         seq += 1
         val mine = seq
         remember(store, text)

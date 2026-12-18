@@ -43,7 +43,7 @@ object TvKeyMap {
         KeyEvent.KEYCODE_DPAD_RIGHT -> TvKey.Right
         KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
         KeyEvent.KEYCODE_BUTTON_A -> TvKey.Enter
-        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> TvKey.Back
+        KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BUTTON_B -> TvKey.Back
         KeyEvent.KEYCODE_DEL -> if (inTextField) TvKey.Other else TvKey.Back
         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_HEADSETHOOK -> TvKey.PlayPause
         KeyEvent.KEYCODE_SPACE -> if (inTextField) TvKey.Other else TvKey.PlayPause

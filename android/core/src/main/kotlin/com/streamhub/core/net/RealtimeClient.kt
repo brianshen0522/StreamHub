@@ -41,7 +41,10 @@ class RealtimeClient(
     baseUrl: String,
     private val store: SessionStore,
     private val renew: suspend (staleAccessToken: String?) -> Session?,
-    private val client: OkHttpClient = OkHttpClient(),
+    // Pinged, or a half-open socket — Wi-Fi that dropped without a FIN, a
+    // sleeping router — stays "connected" forever: the remote keeps counting,
+    // sends succeed, and nothing arrives.
+    private val client: OkHttpClient = OkHttpClient.Builder().pingInterval(15, java.util.concurrent.TimeUnit.SECONDS).build(),
     private val json: Json = Json { ignoreUnknownKeys = true },
     private val reconnectBaseMs: Long = 1_000,
     private val reconnectMaxMs: Long = 30_000,
@@ -259,6 +262,7 @@ class RealtimeClient(
     private fun toEvent(type: String, frame: JsonObject): RealtimeEvent {
         val action = frame["action"]?.jsonPrimitive?.contentOrNull.orEmpty()
         return when (type) {
+            "tv-update" -> RealtimeEvent.TvUpdate
             "favorites" -> RealtimeEvent.Favorites(action, frame["id"]?.jsonPrimitive?.contentOrNull)
             "progress" -> RealtimeEvent.Progress(
                 action = action,

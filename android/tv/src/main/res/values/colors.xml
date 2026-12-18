@@ -6,6 +6,8 @@
   is in ui/theme/Tokens.kt.
 -->
 <resources>
-    <color name="streamhub_bg">#FF08090C</color>
-    <color name="streamhub_accent">#FFE5383B</color>
+    <color name="streamhub_bg">#FF090A0E</color>
+    <color name="streamhub_accent">#FFE50914</color>
+    <color name="streamhub_surface_2">#F224252B</color>
+    <color name="streamhub_highlight">#FFFF4651</color>
 </resources>

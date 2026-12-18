@@ -50,6 +50,7 @@ class RemoteScreenTest {
                     starting = starting,
                     notice = null,
                     ownDeviceName = "Pixel",
+                ownSessionId = null,
                     posterUrl = { null },
                     onTogglePause = { true },
                     onFullscreen = { true },

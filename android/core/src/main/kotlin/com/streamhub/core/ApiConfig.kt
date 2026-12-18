@@ -10,8 +10,7 @@ package com.streamhub.core
 object ApiConfig {
     /**
      * Clients pin to the versioned prefix so the unversioned surface the web app
-     * uses stays free to change. Nothing pushes updates to a sideloaded build,
-     * so an old client has to keep working against a newer server.
+     * uses stays free to change. A viewer may postpone an update indefinitely.
      */
     const val BASE_PATH = "/api/v1"
 

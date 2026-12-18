@@ -57,6 +57,7 @@ class FakeCatalog : TvCatalog {
     val items = HashMap<String, ItemDetail>()
     val itemErrors = HashMap<String, Exception>()
     val seasonEpisodes = HashMap<String, List<String>>()
+    val seasonErrors = HashMap<String, Exception>()
     var progressRows: List<WatchProgress> = emptyList()
     var favoriteRows: MutableList<Favorite> = mutableListOf()
     var poster: String = ""
@@ -79,7 +80,10 @@ class FakeCatalog : TvCatalog {
         itemErrors[url]?.let { throw it }
         return items[url] ?: throw StreamHubException(404, "Not found")
     }
-    override suspend fun episodes(provider: String, sourceUrl: String) = seasonEpisodes[sourceUrl] ?: emptyList()
+    override suspend fun episodes(provider: String, sourceUrl: String): List<String> {
+        seasonErrors[sourceUrl]?.let { throw it }
+        return seasonEpisodes[sourceUrl] ?: emptyList()
+    }
     override suspend fun progress(providerKey: String, itemUrl: String) = progressRows.filter { it.itemUrl == itemUrl }
     override suspend fun favorites(): List<Favorite> = favoriteRows.toList()
     override suspend fun addFavorite(favorite: NewFavorite): Favorite {

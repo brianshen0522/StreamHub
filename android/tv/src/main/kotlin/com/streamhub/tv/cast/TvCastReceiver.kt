@@ -60,7 +60,8 @@ interface CastHub {
  * - **Heartbeat.** `POST /auth/heartbeat` as soon as a session appears, then
  *   every 45 s.
  *
- * There is no "refuse remote control": Tizen has none, and never withdraws.
+ * There is no "refuse remote control" switch, but a set that is not on screen
+ * withdraws itself — see [setHidden].
  *
  * Everything that touches state runs on [main].
  */
@@ -73,7 +74,31 @@ class TvCastReceiver(
     private val clock: () -> Long,
     private val sessionToken: () -> String? = { null },
     private val heartbeat: (suspend () -> Unit)? = null,
+    private val withdraw: () -> Boolean = { false },
 ) : CastHub {
+
+    /**
+     * The app is not on screen: behind the launcher after Home, or exited
+     * with the process still alive. Android will not let it bring itself
+     * forward, so it cannot honour a `play` — yet its socket stays up, and it
+     * used to stay listed as ready. A phone that picked it waited twenty
+     * seconds for nothing, and the request sat in [pendingPlay] until someone
+     * next opened the app, hours later, when the title started by itself.
+     * A hidden set takes itself off the list and hears nothing; coming back
+     * announces again.
+     */
+    private var hidden = false
+
+    fun setHidden(now: Boolean) {
+        if (hidden == now) return
+        hidden = now
+        if (now) {
+            _pendingPlay.value = null
+            if (connected.value) withdraw()
+        } else if (connected.value) {
+            send(lastState)
+        }
+    }
 
     private val _pendingPlay = MutableStateFlow<PlayTarget?>(null)
 
@@ -126,7 +151,7 @@ class TvCastReceiver(
 
     /** `ready`: announce the last state, and refetch the library after a re-connect. */
     internal fun onReady() {
-        send(lastState)
+        if (!hidden) send(lastState)
         if (everReady) _libraryVersion.value += 1
         everReady = true
     }
@@ -140,6 +165,8 @@ class TvCastReceiver(
     }
 
     private fun onCommand(event: RealtimeEvent.Command) {
+        // Aimed at this set before its withdrawal reached the sender.
+        if (hidden) return
         val command = event.command
         // Fullscreen (a television already is), and anything newer: not even a driver.
         if (command is CastCommand.Fullscreen) return
@@ -147,13 +174,17 @@ class TvCastReceiver(
         if (from.isNotEmpty()) driver = from to clock()
         when (command) {
             is CastCommand.Play -> castPlayTarget(command.playback)?.let { _pendingPlay.value = it }
-            else -> handler?.second?.invoke(command)
+            else -> {
+                // The launcher can be in front for the entire Play → Stop
+                // sequence. Never revive that request when the app returns.
+                if (command == CastCommand.Stop) _pendingPlay.value = null
+                handler?.second?.invoke(command)
+            }
         }
     }
 
-    fun consumePendingPlay() {
-        _pendingPlay.value = null
-    }
+    /** Only the foreground collector that claims this exact request may launch it. */
+    fun consumePendingPlay(target: PlayTarget): Boolean = _pendingPlay.compareAndSet(target, null)
 
     /** Signing out forgets the state, the driver and the "has been ready" mark (`on_token(None)`). */
     fun onSignedOut() {
@@ -171,7 +202,7 @@ class TvCastReceiver(
      */
     override fun publish(state: CastPlaybackState?) {
         lastState = state
-        if (connected.value) send(state)
+        if (connected.value && !hidden) send(state)
     }
 
     override fun setCommandHandler(handler: (CastCommand) -> Unit): Long {

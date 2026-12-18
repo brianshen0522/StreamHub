@@ -181,6 +181,15 @@ class CastController(
         if (pending != null && state != null && isShowing(state, pending)) {
             startTimeout?.cancel()
             _starting.value = null
+        } else if (pending != null && state != null && !state.idle && identity(state) != startingOver) {
+            // The device moved on to something that is neither what it was
+            // showing when this phone asked nor what this phone asked for:
+            // another remote, or the person at the television, started a
+            // different title. This phone's request lost, and that is not a
+            // failure — holding "Starting…" over it locked the transport for
+            // twenty seconds and then blamed the television.
+            startTimeout?.cancel()
+            _starting.value = null
         }
     }
 
@@ -210,6 +219,9 @@ class CastController(
         disconnect()
     }
 
+    /** What the device was showing when the pending play was sent, if anything. */
+    @Volatile private var startingOver: Pair<String?, String>? = null
+
     /** Where a Play goes, and whether it got there. */
     fun play(request: PlaybackRequest): PlayOutcome {
         val id = _targetId.value ?: return PlayOutcome.LOCAL
@@ -219,6 +231,9 @@ class CastController(
         if (!sendCommand(id, CastCommand.Play(playback))) return PlayOutcome.UNREACHABLE
         clearAssumption()
         _notice.value = null
+        // Read from the list itself: `target` is derived on another dispatcher
+        // and may not have caught up with a connect made a moment ago.
+        startingOver = _all.value.firstOrNull { it.sessionId == id }?.state?.takeIf { !it.idle }?.let(::identity)
         _starting.value = playback
         startTimeout?.cancel()
         startTimeout = scope.launch {
@@ -307,6 +322,10 @@ class CastController(
          * Whether [state] is the thing [request] asked for. A television
          * reports a movie's episode as "" where the phone has null.
          */
+        /** What a device is showing, as far as telling one title from another needs. */
+        fun identity(state: CastPlaybackState): Pair<String?, String> =
+            state.itemUrl to state.episodeLabel.orEmpty()
+
         fun isShowing(state: CastPlaybackState, request: CastPlayRequest): Boolean =
             state.itemUrl == request.itemUrl &&
                 state.episodeLabel.orEmpty() == request.episodeLabel.orEmpty()

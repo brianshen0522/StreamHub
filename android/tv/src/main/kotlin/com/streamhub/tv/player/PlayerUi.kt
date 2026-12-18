@@ -49,6 +49,9 @@ class PlayerUi(startSeconds: Long) {
     var strip by mutableStateOf<Int?>(null)
     var stripInfo by mutableStateOf<List<StripInfo>>(emptyList())
 
+    val keepScreenOn: Boolean
+        get() = fatal == null && (status == PlayerState.PLAYING || status == PlayerState.LOADING)
+
     val paused: Boolean get() = status == PlayerState.PAUSED
     val seeking: Boolean get() = seekPreview != null
 

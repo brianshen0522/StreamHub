@@ -121,6 +121,8 @@ class PlayerController(
     private var echoTimer: Job? = null
     private var mounted = false
     private var tornDown = false
+    private var hidden = false
+    private var pendingOpen: Pair<String, Double>? = null
 
     private class Scrub(var dir: Int, var since: Long, var heldUntil: Long)
 
@@ -133,9 +135,10 @@ class PlayerController(
 
     // ── mount / teardown ─────────────────────────────────────────────────
 
-    fun mount() {
+    fun mount(visible: Boolean = true) {
         if (mounted) return
         mounted = true
+        hidden = !visible
         // A replace (next episode, cast play) can build the new screen before
         // the old one's cleanup runs: end the old one first, so it cannot
         // clear handlers this one installs.
@@ -150,7 +153,16 @@ class PlayerController(
             ?.let { PlayerRules.neighbour(target, it.label) }
         prev = ResumeRules.previousEpisode(target.episodes, ep)?.let { PlayerRules.neighbour(target, it) }
         ui.hasNext = next != null
-        if (target.episodes.isNotEmpty() && target.episodes.last() == target.episodeLabel) resolveNextSeason()
+        // A cast play carries only [previous, this, next]. Taken as the season,
+        // that window made the episode after next look like the last one: no
+        // Next on any remote after one skip, and on a title with a later
+        // season the "season end" rule jumped straight to it. The real list
+        // is fetched before anything is concluded from the window's edge.
+        if (target.fromCast && ep.isNotEmpty()) {
+            resolveCastEpisodes()
+        } else if (target.episodes.isNotEmpty() && target.episodes.last() == target.episodeLabel) {
+            resolveNextSeason()
+        }
 
         ticker = cs.launch {
             while (true) {
@@ -178,7 +190,7 @@ class PlayerController(
         tornDown = true
         if (active === this) active = null
         // Leaving is a pause, as far as progress is concerned.
-        if (started && !ended) report("pause")
+        if (started && !ended && !hidden) report("pause")
         cast.publish(null)
         cast.clearCommandHandler(cmdId)
         job.cancel()
@@ -186,16 +198,27 @@ class PlayerController(
         engine.close()
     }
 
-    /** The app went to the background (`visibilitychange` → hidden): save, and let the decoder go. */
+    /** Home and system overlays can pause an activity without immediately stopping it. */
     fun onHidden() {
-        if (tornDown) return
-        report("pause")
+        if (tornDown || hidden) return
+        hidden = true
         engine.suspend()
+        stallSince = 0
+        okTimer?.cancel()
+        okDown = false
+        if (pendingSeek != null || scrub != null) cancelSeek()
+        if (started && !ended) report("pause")
+        publish()
     }
 
     fun onShown() {
-        if (tornDown) return
-        engine.restore()
+        if (tornDown || !hidden) return
+        hidden = false
+        lastProgressAt = now()
+        val pending = pendingOpen
+        pendingOpen = null
+        if (pending != null) openEngine(pending.first, pending.second) else engine.restore()
+        publish()
     }
 
     // ── sources ──────────────────────────────────────────────────────────
@@ -231,6 +254,10 @@ class PlayerController(
             mergeMissing(sources[knownAt], line)?.let {
                 sources[knownAt] = it
                 refreshSourceLabels()
+                if (knownAt == ui.currentSource && ui.sourceLabel != it.label) {
+                    ui.sourceLabel = it.label
+                    publish()
+                }
             }
             return
         }
@@ -291,14 +318,21 @@ class PlayerController(
         }
         started = true
         ended = false
-        intentPlay = true
         stallSince = 0
         posMs = pos
         ui.fatal = null
         ui.currentSource = idx
         ui.sourceLabel = source.label
         ui.buffering = true
+        ui.status = PlayerState.LOADING
+        // A source lookup or recovery can complete after Home. Opening a new
+        // source clears ExoPlayer's old suspension and normally autoplays.
+        if (hidden) pendingOpen = url to pos else openEngine(url, pos)
+    }
+
+    private fun openEngine(url: String, pos: Double) {
         engine.open(url, pos)
+        if (!intentPlay) engine.pause()
         ui.backend = engine.backendName()
     }
 
@@ -376,6 +410,7 @@ class PlayerController(
 
     /** 重試. */
     fun retry() {
+        intentPlay = true
         ui.fatal = null
         ui.notice = "重新連線中…"
         ladder?.select(0)
@@ -400,9 +435,11 @@ class PlayerController(
                 deferredSeek = null
                 seek?.let(engine::seek)
                 if (pausedMeanwhile) engine.pause()
+                else if (ui.osd || ui.controls) armHide()
                 publish()
             }
             PlayerState.PAUSED -> {
+                if (!ui.buffering && !offline) ui.notice = null
                 val seek = deferredSeek
                 deferredSeek = null
                 seek?.let(engine::seek)
@@ -418,7 +455,7 @@ class PlayerController(
 
     override fun onBuffering(buffering: Boolean) {
         ui.buffering = buffering
-        if (!buffering && ui.status == PlayerState.PLAYING && !offline) ui.notice = null
+        if (!buffering && ready() && !offline) ui.notice = null
         publish()
     }
 
@@ -474,22 +511,19 @@ class PlayerController(
 
     // ── transport ────────────────────────────────────────────────────────
 
-    private fun isPlayingIntent(): Boolean =
-        ui.status == PlayerState.PLAYING || (intentPlay && ui.status == PlayerState.LOADING)
-
     fun toggle() {
         if (ui.fatal != null || ended) return
-        if (isPlayingIntent()) pause() else play()
+        if (intentPlay) pause() else play()
     }
 
     private fun play() {
         intentPlay = true
-        engine.play()
+        if (started && !hidden) engine.play()
     }
 
     private fun pause() {
         intentPlay = false
-        engine.pause()
+        if (started && pendingOpen == null) engine.pause()
     }
 
     /** Move the pending seek target; nothing is sent to the player. */
@@ -637,7 +671,7 @@ class PlayerController(
     /** Toggle, raise the bar, and pop a play/pause glyph so the press is seen. */
     private fun toggleWithFeedback() {
         if (ui.fatal != null || ended) return
-        val pausing = isPlayingIntent()
+        val pausing = intentPlay
         toggle()
         flash(!pausing)
         showOsd()
@@ -741,8 +775,12 @@ class PlayerController(
         prev?.let(nav::replace)
     }
 
-    /** Progress is written by the teardown the route change triggers. */
-    fun leave() = nav.back()
+    /** Close before navigation. Compose disposal may wait for another frame. */
+    fun leave() {
+        if (tornDown) return
+        teardown()
+        nav.back()
+    }
 
     fun selectSource(idx: Int) {
         ui.picker = false
@@ -822,6 +860,7 @@ class PlayerController(
      * False lets the focus engine have the key (the pills, the panel buttons).
      */
     fun onKey(press: TvKeyPress): Boolean {
+        if (tornDown || hidden) return false
         val key = press.key
         val repeat = press.repeat
         if (key == TvKey.Exit) {
@@ -922,7 +961,29 @@ class PlayerController(
 
     internal fun onCommand(cmd: CastCommand) {
         if (tornDown) return
+        if (hidden && cmd != CastCommand.Stop && cmd != CastCommand.Pause) {
+            publish()
+            return
+        }
         ui.driver = cast.controlledBy()
+        // A player that has given up or finished has nothing to pause, resume
+        // or seek. Passing these through set the engine's state to "playing"
+        // on a dead player, and every remote then showed a moving position
+        // over the television's error panel. Play on a failed title means
+        // "try again", which is what the on-screen button does.
+        if (ui.fatal != null || ended) {
+            when (cmd) {
+                CastCommand.Resume -> if (ui.fatal != null) retry()
+                CastCommand.Pause, is CastCommand.Seek -> Unit
+                CastCommand.Stop -> { leave(); return }
+                CastCommand.Next -> goNext()
+                CastCommand.Previous -> goPrev()
+                else -> return
+            }
+            echoTimer?.cancel()
+            echoTimer = timer(PlayerRules.ECHO_MS) { publish() }
+            return
+        }
         when (cmd) {
             CastCommand.Pause -> pause()
             CastCommand.Resume -> play()
@@ -949,6 +1010,7 @@ class PlayerController(
     // ── the 1 s tick ─────────────────────────────────────────────────────
 
     internal fun tick() {
+        if (hidden || tornDown) return
         val driver = cast.controlledBy()
         if (ui.driver != driver) ui.driver = driver
         val playing = ui.status == PlayerState.PLAYING
@@ -1006,8 +1068,9 @@ class PlayerController(
         positionMs = max(pendingSeek ?: posMs, 0.0).roundToLong(),
         durationMs = max(durMs, 0.0).roundToLong(),
         // Intent, not isPlaying: a buffering player that means to play is "playing" to the remote.
-        paused = !intentPlay,
-        buffering = ui.buffering,
+        paused = hidden || !intentPlay || ui.fatal != null,
+        error = ui.fatal != null,
+        buffering = !hidden && ui.buffering,
         hasNext = next != null,
         hasPrevious = prev != null,
         controlledBy = cast.controlledBy(),
@@ -1022,6 +1085,30 @@ class PlayerController(
      * The last episode of a movieffm season: what follows is the next season's
      * first episode — /api/item for the season list, /api/episodes for its episodes.
      */
+    private fun resolveCastEpisodes() {
+        cs.launch {
+            val all = try {
+                data.episodes(target.provider, PlayerRules.episodeSourceUrl(target))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (tornDown) return@launch
+            val ep = target.episodeLabel
+            // Not listed (a provider that renamed it, a failed fetch): the
+            // window the phone sent is still the best there is.
+            val episodes = if (ep in all) all else target.episodes
+            val whole = target.copy(episodes = episodes)
+            next = (ResumeRules.upNext(episodes, ep, emptyList(), target.seasonUrl) as? UpNext.Episode)
+                ?.let { PlayerRules.neighbour(whole, it.label) }
+            prev = ResumeRules.previousEpisode(episodes, ep)?.let { PlayerRules.neighbour(whole, it) }
+            ui.hasNext = next != null
+            if (ep in all && all.last() == ep) resolveNextSeason()
+            publish()
+        }
+    }
+
     private fun resolveNextSeason() {
         cs.launch {
             try {

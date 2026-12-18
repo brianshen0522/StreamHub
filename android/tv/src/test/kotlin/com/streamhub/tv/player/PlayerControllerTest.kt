@@ -119,6 +119,8 @@ class PlayerControllerTest {
         h.data.line("a", "線路1", ads = 31.6, dur = 2710.0)
         runCurrent()
         assertEquals(SourceRow("線路1", 32, "45:10"), h.ui.sources.single())
+        assertEquals("線路1", h.ui.sourceLabel)
+        assertEquals("線路1", h.cast.published.last()!!.subtitle)
         assertEquals(1, h.engine.opened.size)
     }
 
@@ -409,6 +411,12 @@ class PlayerControllerTest {
         step(10_000)
         assertTrue(h.ui.osd)
         assertTrue(h.ui.shown)
+        // Resuming via the focused play button does not pass through the
+        // remote shortcut that normally arms the hide timer.
+        h.ctl.toggle()
+        h.engine.playing()
+        step(PlayerRules.CONTROLS_TIMEOUT_MS)
+        assertFalse(h.ui.shown)
     }
 
     @Test
@@ -593,6 +601,79 @@ class PlayerControllerTest {
         assertEquals("suspend", h.engine.calls.last())
         h.ctl.onShown()
         assertEquals("restore", h.engine.calls.last())
+    }
+
+    @Test
+    fun aLateSourceWaitsForTheForegroundAndHomeStopsTheWatchdog() = runTest {
+        val h = Harness(this).mount()
+        h.ctl.onHidden()
+        h.data.line("a", "A")
+        step(60_000)
+        assertTrue(h.engine.opened.isEmpty())
+        assertEquals(0, h.data.health)
+        assertTrue(h.ctl.state().paused)
+        assertFalse(h.ctl.state().buffering)
+        h.ctl.onShown()
+        h.ctl.onShown()
+        assertEquals(listOf("M:a" to 60_000.0), h.engine.opened)
+        assertFalse(h.ctl.state().paused)
+    }
+
+    @Test
+    fun aCastMountBeforeResumeDoesNotStartAudio() = runTest {
+        val h = Harness(this, Harness.TV.copy(source = SourceLine(directUrl = "a", sourceLabel = "A")))
+        h.ctl.mount(visible = false)
+        h.cast.handler!!(CastCommand.Resume)
+        assertTrue(h.engine.calls.isEmpty())
+        h.ctl.onShown()
+        assertEquals(listOf("open"), h.engine.calls)
+    }
+
+    @Test
+    fun homePreventsLateCommandsAndRetriesFromRestartingAudio() = runTest {
+        val h = Harness(this).playing()
+        h.key(TvKey.Enter)
+        h.ctl.onHidden()
+        h.ctl.onHidden()
+        h.cast.handler!!(CastCommand.Resume)
+        h.engine.listener!!.onError("NET")
+        step(60_000)
+        assertEquals(listOf("open", "suspend"), h.engine.calls)
+        assertEquals("pause", h.data.progress.single().event)
+        assertTrue(h.cast.published.last()!!.paused)
+        h.cast.handler!!(CastCommand.Pause)
+        h.ctl.onShown()
+        assertEquals(listOf("open", "pause"), h.engine.calls.takeLast(2))
+        assertTrue(h.ctl.state().paused)
+    }
+
+    @Test
+    fun backClosesImmediatelyAndOldHandlersCannotRestartThePlayer() = runTest {
+        val h = Harness(this).playing()
+        val stale = h.cast.handler!!
+        h.key(TvKey.Back)
+        stale(CastCommand.Resume)
+        h.ctl.onShown()
+        h.ctl.teardown()
+        assertEquals(listOf("open", "close"), h.engine.calls)
+        assertNull(h.cast.published.last())
+        assertNull(h.engine.listener)
+        assertEquals(1, h.nav.backs)
+        assertEquals("pause", h.data.progress.single().event)
+    }
+
+    @Test
+    fun screenStaysAwakeThroughBufferingAndReleasesOnPauseAndError() = runTest {
+        val h = Harness(this).playing()
+        assertTrue(h.ui.keepScreenOn)
+        h.engine.listener!!.onBuffering(true)
+        assertTrue(h.ui.keepScreenOn)
+        h.engine.listener!!.onState(PlayerState.PAUSED)
+        assertFalse(h.ui.keepScreenOn)
+        h.engine.listener!!.onState(PlayerState.LOADING)
+        assertTrue(h.ui.keepScreenOn)
+        h.engine.listener!!.onState(PlayerState.ERROR)
+        assertFalse(h.ui.keepScreenOn)
     }
 
     // ── cast ─────────────────────────────────────────────────────────────

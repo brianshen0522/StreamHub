@@ -10,4 +10,14 @@
     <style name="Theme.StreamHubTv" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/streamhub_bg</item>
     </style>
+
+    <!-- The update prompt is a platform dialog, because it must own the D-pad
+         while it is up. This keeps it from looking like another app's. -->
+    <style name="Theme.StreamHubTv.Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/update_dialog_bg</item>
+        <item name="android:colorAccent">@color/streamhub_highlight</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:windowMinWidthMajor">46%</item>
+        <item name="android:windowMinWidthMinor">46%</item>
+    </style>
 </resources>

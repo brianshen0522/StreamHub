@@ -21,7 +21,15 @@ class MainActivity : ComponentActivity() {
      * be built before the first frame rather than by whichever composable
      * happens to need it first.
      */
-    private val container: AppContainer by lazy { AppContainer(this) }
+    private companion object {
+        // Activity creation and composition both run on the main thread.
+        // Keep only application context here. Reopening after finish() must
+        // not start another receiver and heartbeat alongside the first.
+        var processContainer: AppContainer? = null
+    }
+
+    private val container: AppContainer
+        get() = processContainer ?: AppContainer(applicationContext).also { processContainer = it }
     private val nav = TvNav()
     private val sfx: TvSfx by lazy { TvSfx(this) }
     private val engine: TvFocusEngine by lazy { TvFocusEngine(nav, sfx) }
@@ -31,8 +39,14 @@ class MainActivity : ComponentActivity() {
         engine.onExitApp = { finish() }
         // `visibilitychange`: silent and suspended while the app is not shown.
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onStart(owner: LifecycleOwner) = sfx.setHidden(false)
-            override fun onStop(owner: LifecycleOwner) = sfx.setHidden(true)
+            override fun onStart(owner: LifecycleOwner) {
+                sfx.setHidden(false)
+                container.castReceiver.setHidden(false)
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                sfx.setHidden(true)
+                container.castReceiver.setHidden(true)
+            }
             override fun onDestroy(owner: LifecycleOwner) = sfx.release()
         })
         setContent { TvApp(container, engine, nav, sfx) }

@@ -11,8 +11,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
- * Design tokens, ported from the Tizen client's `:root` (tizen/app/assets/styles.css:11-46)
- * and `.vp-root` (player.css:22-38). See android/tv/PARITY.md §2.
+ * Shared palette with the web app, with TV-specific contrast and sizing.
  *
  * Units: everything is on the fixed 960×540 dp canvas (TvCanvas), where
  * 1 CSS px = 0.5 dp and a CSS font-size of N px is N/2 sp. Names follow the CSS
@@ -22,19 +21,22 @@ import androidx.compose.ui.unit.dp
 /** `--*` colours, plus the literal colours individual rules use (PARITY §2.1). */
 object TvColors {
     /** `--bg`: page, scrim base, letterbox. */
-    val Bg = Color(0xFF08090C)
+    val Bg = Color(0xFF090A0E)
     /** `--surface`: cards, card art, skeletons. */
-    val Surface = Color(0xFF15171C)
+    val Surface = Color(0xFF16171C)
     /** `--surface-2`: buttons at rest, modals, raised. */
-    val Surface2 = Color(0xFF1F222A)
+    val Surface2 = Color(0xFF24252B)
     /** `--text`. */
-    val Text = Color(0xFFF5F5F7)
-    /** `--text-2`: rgba(245,245,247,.68). */
-    val Text2 = Color(245, 245, 247).copy(alpha = 0.68f)
-    /** `--text-3`: rgba(245,245,247,.44). */
-    val Text3 = Color(245, 245, 247).copy(alpha = 0.44f)
+    val Text = Color(0xFFFFFFFF)
+    /** `--text-2`: rgba(245,245,247,.78). */
+    val Text2 = Color(245, 245, 247).copy(alpha = 0.78f)
+    /** `--text-3`: rgba(245,245,247,.62). */
+    val Text3 = Color(245, 245, 247).copy(alpha = 0.62f)
     /** `--accent`: brand, progress fills, primary button at rest. Never a focus colour. */
-    val Accent = Color(0xFFE5383B)
+    val Accent = Color(0xFFE50914)
+    val Control = Color(0xDC303139)
+    /** The accent lifted for small marks on dark artwork: progress fills, selection, eyebrow text, the caret. */
+    val Highlight = Color(0xFFFF4651)
     /** `--focus`: every focus state. */
     val Focus = Color(0xFFFFFFFF)
     /** `--on-focus`: text on the white focus fill. */
@@ -58,13 +60,11 @@ object TvColors {
     /** `.tv-chip` background rgba(8,9,12,.82). */
     val ChipBg = Color(8, 9, 12).copy(alpha = 0.82f)
     /** Card fallback / up-next gradient, top. */
-    val CardFallbackTop = Color(0xFF23262F)
+    val CardFallbackTop = Color(0xFF32415C)
     /** Card fallback / up-next gradient, bottom (= Surface). */
-    val CardFallbackBottom = Color(0xFF15171C)
-    /** The fallback initial: rgba(245,245,247,.16). */
-    val CardFallbackGlyph = Color(245, 245, 247).copy(alpha = 0.16f)
-    /** Login blob B rgba(84,98,220,.18). */
-    val LoginBlobB = Color(84, 98, 220).copy(alpha = 0.18f)
+    val CardFallbackBottom = Color(0xFF16171C)
+    /** The fallback initial: rgba(245,245,247,.6). */
+    val CardFallbackGlyph = Color(245, 245, 247).copy(alpha = 0.6f)
     /** 免廣告 badge text / background. */
     val AdFreeText = Color(0xFF4ADE80)
     val AdFreeBg = Color(46, 204, 113).copy(alpha = 0.16f)
@@ -83,8 +83,8 @@ object TvColors {
     val ProgressTrack = Color.White.copy(alpha = 0.28f)
     /** Modal backdrop rgba(0,0,0,.6). */
     val ModalBackdrop = Color.Black.copy(alpha = 0.6f)
-    /** Modal border rgba(255,255,255,.06). */
-    val ModalBorder = Color.White.copy(alpha = 0.06f)
+    /** Hairline against a dimmed backdrop. */
+    val ModalBorder = Color.White.copy(alpha = 0.13f)
     /** Toast border rgba(255,255,255,.08). */
     val ToastBorder = Color.White.copy(alpha = 0.08f)
     /** Sheen peak rgba(255,255,255,.22). */
@@ -98,10 +98,8 @@ object TvColors {
 
 /** Shapes and lengths (PARITY §2.3). */
 object TvShapes {
-    /** `--r-card` 14px. */
-    val RCard: Dp = 7.dp
-    /** `--r-panel` 20px. */
-    val RPanel: Dp = 10.dp
+    val RCard: Dp = 10.dp
+    val RPanel: Dp = 16.dp
     val Card = RoundedCornerShape(RCard)
     val Panel = RoundedCornerShape(RPanel)
     /** `border-radius: 999px`. */

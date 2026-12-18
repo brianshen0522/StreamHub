@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -34,6 +35,8 @@ import okhttp3.OkHttpClient
 class ExoEngine(context: Context, client: OkHttpClient) : PlaybackEngine {
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setAudioAttributes(AudioAttributes.DEFAULT, true)
+        .setHandleAudioBecomingNoisy(true)
         // Media reads keep OkHttp's 10 s read timeout: a stalled segment must
         // fail into the ladder, whatever the API client's longer timeout is.
         .setMediaSourceFactory(
@@ -97,6 +100,7 @@ class ExoEngine(context: Context, client: OkHttpClient) : PlaybackEngine {
                 // The platform pausing us (audio focus, a headset unplugged):
                 // the shim's state follows, so the page shows paused.
                 if (suspended || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+                wantPaused = !playWhenReady
                 if (state == PlayerState.PLAYING && !playWhenReady) setState(PlayerState.PAUSED)
                 else if (state == PlayerState.PAUSED && playWhenReady) setState(PlayerState.PLAYING)
             }
@@ -149,6 +153,7 @@ class ExoEngine(context: Context, client: OkHttpClient) : PlaybackEngine {
 
     override fun pause() {
         wantPaused = true
+        resumeAfterSuspend = false
         if (state == PlayerState.LOADING) {
             // Recorded, not applied: the source comes up paused.
             player.playWhenReady = false
@@ -209,7 +214,9 @@ class ExoEngine(context: Context, client: OkHttpClient) : PlaybackEngine {
     private fun setState(next: String) {
         if (state == next) return
         state = next
-        emit { it.onState(next) }
+        // A rapid pause then resume can queue both states before the main
+        // handler drains. Replaying the stale pause would cancel the resume.
+        emit { if (state == next) it.onState(next) }
     }
 
     private fun setBuffering(b: Boolean) {

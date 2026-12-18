@@ -41,6 +41,14 @@ data class CastPlaybackState(
      * hand on it instead of reading the jumps as glitches.
      */
     val controlledBy: String? = null,
+    /**
+     * The same hand by session id, stamped by the server. Names collide — two
+     * phones of one model are spelled alike — so this is what a remote
+     * compares against itself; the name is only for showing.
+     */
+    val controlledBySessionId: String? = null,
+    /** The receiver gave up on this title; it is not merely paused. */
+    val error: Boolean = false,
 ) {
     /** Nothing loaded. The device is reachable but showing its own UI. */
     val idle: Boolean get() = title == null && durationMs == 0L
