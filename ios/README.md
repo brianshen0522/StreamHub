@@ -3,6 +3,9 @@
 One Xcode project, one app target. iPad is not a separate app — it is the same
 target with an adaptive layout.
 
+There is no Mac build of this app. The Mac has its own, in `desktop/`: an iPad
+app run on a Mac keeps an iPad's window and an iPad's manners, and looked it.
+
 Read [`shared/api/README.md`](../shared/api/README.md) before writing any
 networking code — it holds the API behaviour that every client has to get right.
 Two things belong in the HTTP client from the first commit: pin the base URL to
