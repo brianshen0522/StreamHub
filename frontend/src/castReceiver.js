@@ -48,7 +48,26 @@ const tabId = Math.random().toString(36).slice(2);
  */
 const OPT_OUT_KEY = "streamhub.receiverOptOut";
 
+/**
+ * Whether this browser can take the receiver role at all.
+ *
+ * A phone or tablet is the thing held in the hand to drive a television or a
+ * computer; listing it as somewhere to play *to* fills every picker with
+ * remotes, and a title handed to a phone in a pocket plays to nobody. Touch
+ * with no hover is the test rather than screen width or "installed": a narrow
+ * desktop window is still a desktop, and an installed desktop app is still a
+ * screen worth playing to.
+ */
+export function canBeReceiver() {
+  try {
+    return !window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+  } catch {
+    return true;
+  }
+}
+
 export function isReceiverDetached() {
+  if (!canBeReceiver()) return true;
   try {
     return localStorage.getItem(OPT_OUT_KEY) === "1";
   } catch {

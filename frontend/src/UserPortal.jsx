@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CastBar } from "./CastControls.jsx";
-import { detachReceiver, isReceiverDetached, reattachReceiver, stashPlayRequest, useReceiverPresence } from "./castReceiver.js";
+import { canBeReceiver, detachReceiver, isReceiverDetached, reattachReceiver, stashPlayRequest, useReceiverPresence } from "./castReceiver.js";
 import ImeSafeInput from "./ImeSafeInput.jsx";
 import { apiJson, getAccessToken, getStoredSession, setStoredSession } from "./api.js";
 import { LanguageContext, PortalChromeContext, usePortalLanguage } from "./portal-chrome.js";
@@ -42,6 +42,10 @@ const IconClose = () => <svg {...svgProps}><path d="M18 6 6 18M6 6l12 12" /></sv
 const IconFilm = () => <svg {...svgProps}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9.5h18M3 14.5h18M8 4v16M16 4v16" /></svg>;
 const IconCheck = () => <svg {...svgProps}><circle cx="12" cy="12" r="9" /><path d="m8.2 12.2 2.6 2.6 5-5.2" /></svg>;
 const IconAlert = () => <svg {...svgProps}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5M12 16.2h.01" /></svg>;
+const IconChevron = ({ flip }) => <svg {...svgProps} className="usr-set-chev" style={flip ? { transform: "rotate(180deg)" } : undefined}><path d="m9 6 6 6-6 6" /></svg>;
+const IconLock = () => <svg {...svgProps}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+const IconDevices = () => <svg {...svgProps}><rect x="3" y="5" width="13" height="10" rx="1.5" /><rect x="15" y="9" width="6" height="11" rx="1.5" /><path d="M6 19h6" /></svg>;
+const IconRemote = () => <svg {...svgProps}><rect x="8" y="3" width="8" height="18" rx="3" /><circle cx="12" cy="8" r="1.4" /><path d="M12 13v3" /></svg>;
 const IconTv = () => <svg {...svgProps}><rect x="3" y="5" width="18" height="13" rx="2" /><path d="m8 21 4-3 4 3" /></svg>;
 
 /* ── helpers ───────────────────────────────────────────────── */
@@ -747,10 +751,28 @@ function ProfilePage({ session, setSession, setTopbar, toast, onLogout }) {
     }
   }
 
-  return (
-    <>
-      <Alert>{error}</Alert>
-      <div className="usr-cols-2">
+  // One short menu, and each thing to change behind its own row. The page used
+  // to open on every form at once — details, password, devices, access — which
+  // made a visit to sign a television in look like a request to edit the
+  // account. The open section lives in the URL so Back closes it.
+  const [params, setParams] = useSearchParams();
+  const section = params.get("s") || "";
+  const open = (name) => { setError(""); setParams(name ? { s: name } : {}); };
+  const user = session.user;
+  const name = user.displayName || user.username;
+
+  const back = (
+    <button type="button" className="usr-set-back" onClick={() => open("")}>
+      <IconChevron flip />
+      {t.navProfile}
+    </button>
+  );
+
+  if (section === "account") {
+    return (
+      <div className="usr-set">
+        {back}
+        <Alert>{error}</Alert>
         <section className="usr-panel">
           <header className="usr-panel-head">
             <div className="usr-panel-title">{t.profAccount}</div>
@@ -764,7 +786,7 @@ function ProfilePage({ session, setSession, setTopbar, toast, onLogout }) {
               </label>
               <label className="usr-field">
                 <span className="usr-label">{t.profUsername}</span>
-                <input className="usr-input" name="username" value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} />
+                <input className="usr-input" name="username" autoCapitalize="none" value={form.username} onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))} />
               </label>
               <label className="usr-field">
                 <span className="usr-label">{t.profEmail}</span>
@@ -778,127 +800,136 @@ function ProfilePage({ session, setSession, setTopbar, toast, onLogout }) {
             </form>
           </div>
         </section>
+      </div>
+    );
+  }
 
-        <div style={{ display: "grid", gap: 18 }}>
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.profPassword}</div>
-              <div className="usr-panel-desc">{t.profPasswordDesc}</div>
-            </header>
-            <div className="usr-panel-body">
-              <form className="usr-form" onSubmit={savePassword}>
-                <label className="usr-field">
-                  <span className="usr-label">{t.profCurrentPassword}</span>
-                  <input className="usr-input" name="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} placeholder="••••••••" />
-                </label>
-                <label className="usr-field">
-                  <span className="usr-label">{t.profNewPassword}</span>
-                  <input className="usr-input" name="nextPassword" type="password" autoComplete="new-password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} placeholder="••••••••" />
-                </label>
-                <div className="usr-form-actions">
-                  <button type="submit" className="usr-btn usr-btn-ghost" disabled={savingPassword || !currentPassword || !nextPassword}>
-                    {savingPassword ? t.saving : t.profUpdatePassword}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </section>
+  if (section === "password") {
+    return (
+      <div className="usr-set">
+        {back}
+        <Alert>{error}</Alert>
+        <section className="usr-panel">
+          <header className="usr-panel-head">
+            <div className="usr-panel-title">{t.profPassword}</div>
+            <div className="usr-panel-desc">{t.profPasswordDesc}</div>
+          </header>
+          <div className="usr-panel-body">
+            <form className="usr-form" onSubmit={savePassword}>
+              <label className="usr-field">
+                <span className="usr-label">{t.profCurrentPassword}</span>
+                <input className="usr-input" name="currentPassword" type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} />
+              </label>
+              <label className="usr-field">
+                <span className="usr-label">{t.profNewPassword}</span>
+                <input className="usr-input" name="nextPassword" type="password" autoComplete="new-password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} />
+              </label>
+              <div className="usr-form-actions">
+                <button type="submit" className="usr-btn usr-btn-primary" disabled={savingPassword || !currentPassword || !nextPassword}>
+                  {savingPassword ? t.saving : t.profUpdatePassword}
+                </button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.linkTv}</div>
-              <div className="usr-panel-desc">{t.linkTvDesc}</div>
-            </header>
-            <div className="usr-panel-body">
-              <Link to="/link" className="usr-btn usr-btn-ghost">
-                <IconTv />
-                {t.linkOpen}
-              </Link>
-            </div>
-          </section>
-
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.devTitle}</div>
-              <div className="usr-panel-desc">{t.devDesc}</div>
-            </header>
-            <div className="usr-panel-body">
-              <div className="usr-devices">
-                {devices.map((device) => (
-                  <div key={device.id} className="usr-device-row">
-                    <div className="usr-device-info">
-                      <span className="usr-device-name">
-                        {device.deviceName}
-                        {device.current ? <em className="usr-device-current">{t.devThis}</em> : null}
-                      </span>
-                      <span className="usr-device-meta">{formatRelative(device.lastSeenAt, t) || "—"}</span>
-                    </div>
-                    {device.current ? null : (
-                      <button
-                        type="button"
-                        className="usr-btn usr-btn-ghost usr-btn-sm"
-                        onClick={() => signOutDevice(device.id)}
-                      >
-                        {t.devSignOut}
-                      </button>
-                    )}
+  if (section === "devices") {
+    return (
+      <div className="usr-set">
+        {back}
+        <section className="usr-panel">
+          <header className="usr-panel-head">
+            <div className="usr-panel-title">{t.devTitle}</div>
+            <div className="usr-panel-desc">{t.devDesc}</div>
+          </header>
+          <div className="usr-panel-body">
+            <div className="usr-devices">
+              {devices.map((device) => (
+                <div key={device.id} className="usr-device-row">
+                  <div className="usr-device-info">
+                    <span className="usr-device-name">
+                      {device.deviceName}
+                      {device.current ? <em className="usr-device-current">{t.devThis}</em> : null}
+                    </span>
+                    <span className="usr-device-meta">{formatRelative(device.lastSeenAt, t) || "—"}</span>
                   </div>
-                ))}
-                {devices.length === 0 ? <div className="usr-device-meta">—</div> : null}
-              </div>
-            </div>
-          </section>
-
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.remoteCtlTitle}</div>
-              <div className="usr-panel-desc">
-                {remoteAllowed ? t.remoteCtlDescOn : t.remoteCtlDescOff}
-              </div>
-            </header>
-            <div className="usr-panel-body">
-              <button type="button" className="usr-btn usr-btn-ghost" onClick={toggleRemote}>
-                {remoteAllowed ? t.remoteCtlDisable : t.remoteCtlEnable}
-              </button>
-            </div>
-          </section>
-
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.profSession}</div>
-              <div className="usr-panel-desc">{fmt(t.profSignedInAs, { u: session.user.username })}</div>
-            </header>
-            <div className="usr-panel-body">
-              <button type="button" className="usr-btn usr-btn-ghost" onClick={onLogout}>
-                <IconLogout />
-                {t.logout}
-              </button>
-            </div>
-          </section>
-
-          <section className="usr-panel">
-            <header className="usr-panel-head">
-              <div className="usr-panel-title">{t.profAccess}</div>
-              <div className="usr-panel-desc">{t.profAccessDesc}</div>
-            </header>
-            <div className="usr-panel-body">
-              <div className="usr-kv">
-                <div className="usr-kv-row"><span>{t.profMemberSince}</span><span>{new Date(session.user.createdAt).toLocaleDateString(t.locale)}</span></div>
-                <div className="usr-kv-row"><span>{t.profLastSignIn}</span><span>{formatRelative(session.user.lastLoginAt, t) || "—"}</span></div>
-                <div className="usr-kv-row">
-                  <span>{t.providers}</span>
-                  <span>
-                    {providers.length
-                      ? providers.map((provider) => provider.name || provider.key).join(", ")
-                      : t.profNoProviders}
-                  </span>
+                  {device.current ? null : (
+                    <button type="button" className="usr-btn usr-btn-ghost usr-btn-sm" onClick={() => signOutDevice(device.id)}>
+                      {t.devSignOut}
+                    </button>
+                  )}
                 </div>
-              </div>
+              ))}
+              {devices.length === 0 ? <div className="usr-device-meta">—</div> : null}
             </div>
-          </section>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="usr-set">
+      <div className="usr-set-id">
+        <span className="usr-set-avatar" style={avatarStyle(user.username)}>{initials(name)}</span>
+        <div className="usr-set-who">
+          <strong>{name}</strong>
+          <span>{user.email || user.username}</span>
         </div>
       </div>
-    </>
+
+      <div className="usr-set-group">
+        <button type="button" className="usr-set-row" onClick={() => open("account")}>
+          <IconUser /><span className="usr-set-label">{t.profAccount}</span>
+          <span className="usr-set-value">{user.username}</span><IconChevron />
+        </button>
+        <button type="button" className="usr-set-row" onClick={() => open("password")}>
+          <IconLock /><span className="usr-set-label">{t.profPassword}</span><IconChevron />
+        </button>
+      </div>
+
+      <div className="usr-set-group">
+        <Link to="/link" className="usr-set-row">
+          <IconTv /><span className="usr-set-label">{t.linkTv}</span><IconChevron />
+        </Link>
+        <button type="button" className="usr-set-row" onClick={() => open("devices")}>
+          <IconDevices /><span className="usr-set-label">{t.devTitle}</span>
+          <span className="usr-set-value">{devices.length || ""}</span><IconChevron />
+        </button>
+        {canBeReceiver() ? (
+          <button type="button" className="usr-set-row" role="switch" aria-checked={remoteAllowed} onClick={toggleRemote}>
+            <IconRemote />
+            <span className="usr-set-label">
+              {t.remoteCtlTitle}
+              <small>{remoteAllowed ? t.remoteCtlDescOn : t.remoteCtlDescOff}</small>
+            </span>
+            <span className={`usr-set-switch${remoteAllowed ? " is-on" : ""}`} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
+      <div className="usr-set-group">
+        <div className="usr-set-row is-static">
+          <IconFilm /><span className="usr-set-label">{t.profAccess}</span>
+          <span className="usr-set-value">
+            {providers.length ? providers.map((provider) => provider.name || provider.key).join(", ") : t.profNoProviders}
+          </span>
+        </div>
+        <div className="usr-set-row is-static">
+          <IconClock /><span className="usr-set-label">{t.profMemberSince}</span>
+          <span className="usr-set-value">{new Date(user.createdAt).toLocaleDateString(t.locale)}</span>
+        </div>
+      </div>
+
+      <div className="usr-set-group">
+        <button type="button" className="usr-set-row is-danger" onClick={onLogout}>
+          <IconLogout /><span className="usr-set-label">{t.logout}</span>
+        </button>
+      </div>
+    </div>
   );
 }
 
