@@ -557,7 +557,7 @@ fn play_target(p: &Value, request: u64) -> Option<PlayTarget> {
         season_label: String::new(),
         episode_label: episode,
         episodes,
-        source: Some(json!({ "directUrl": stream_url, "sourceLabel": s("subtitle") })),
+        source: Some(json!({ "directUrl": stream_url, "sourceLabel": cast_source_label(&s("sourceLabel"), &s("subtitle")) })),
         start_seconds: Some((position_ms / 1000.0).floor()),
         cast_request: Some(request),
     })
@@ -727,5 +727,19 @@ mod tests {
         let f = playback_frame(&None);
         assert_eq!(f, json!({ "type": "playback", "state": null }));
         assert!(f.to_string().contains(r#""state":null"#));
+    }
+}
+
+/// The source name a cast play carries: the label proper when the sender gives
+/// one. An older sender has only the subtitle, which is the label unless it
+/// was joined with a season ("第1季 · 線路A") — and that must not be saved as
+/// a source name.
+fn cast_source_label(label: &str, subtitle: &str) -> String {
+    if !label.is_empty() {
+        label.to_string()
+    } else if subtitle.contains(" · ") {
+        String::new()
+    } else {
+        subtitle.to_string()
     }
 }
