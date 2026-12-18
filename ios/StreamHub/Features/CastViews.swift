@@ -45,7 +45,7 @@ struct CastPicker: View {
             List {
                 Section {
                     row(
-                        name: "This iPhone",
+                        name: "This \(thisDeviceName)",
                         detail: "Play here",
                         selected: cast.target == nil,
                         enabled: true
@@ -109,23 +109,30 @@ struct CastPicker: View {
             HStack(spacing: 14) {
                 Image(systemName: "airplayvideo")
                     .font(.system(size: 18))
-                    .foregroundStyle(selected ? Color.streamHubAccent : (enabled ? .primary : .secondary))
+                    .foregroundStyle(selected ? Color.streamHubHighlight : (enabled ? Color.white : Color.secondary))
                     .frame(width: 26)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name)
-                        .foregroundStyle(enabled ? .primary : .secondary)
+                        .foregroundStyle(enabled ? Color.white : Color.secondary)
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.white.opacity(0.6))
                 }
                 Spacer()
                 if selected {
                     Image(systemName: "checkmark")
-                        .foregroundStyle(Color.streamHubAccent)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.streamHubHighlight)
                 }
             }
+            .contentShape(.rect)
         }
+        // Plain, with the colours spelled out: a button in a list paints its
+        // whole label in the tint, and the tint is the brand red — dark red
+        // names on a dark row.
+        .buttonStyle(.plain)
         .disabled(!enabled)
+        .listRowBackground(Color.streamHubSurfaceRaised)
     }
 
     private func loadOffline() async {
@@ -195,5 +202,15 @@ struct CastBar: View {
             .background(.bar)
             .sheet(isPresented: $showingRemote) { RemoteView() }
         }
+    }
+}
+
+/// What to call the device in hand: the same app is an iPhone's, an iPad's
+/// and, through Catalyst, a Mac's.
+@MainActor var thisDeviceName: String {
+    switch UIDevice.current.userInterfaceIdiom {
+    case .pad: "iPad"
+    case .mac: "Mac"
+    default: "iPhone"
     }
 }

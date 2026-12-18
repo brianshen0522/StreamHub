@@ -88,6 +88,7 @@ struct HomeView: View {
             }
             .padding(.vertical, 8)
         }
+        .streamHubPage()
         .navigationTitle("Watch Now")
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { CastButton() } }
         .navigationDestination(for: MediaSelection.self) { DetailView(selection: $0) }

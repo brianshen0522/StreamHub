@@ -404,7 +404,7 @@ struct RemoteView: View {
         // Neutral, not accented. Red already means the transport and means
         // Stop; a third red control on one screen and none of them is the
         // obvious one.
-        Button("Play on iPhone") {
+        Button("Play on \(thisDeviceName)") {
             cast.disconnect()
             dismiss()
         }

@@ -21,7 +21,19 @@ private struct SignedInTabs: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var cast = CastController()
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var tab = AppTab.home
+    @State private var tab = SignedInTabs.firstTab
+
+    private static var firstTab: AppTab {
+        #if DEBUG
+        // The companion of `STREAMHUB_DEBUG_LOGIN`: which tab a debug build
+        // opens on.
+        if let name = ProcessInfo.processInfo.environment["STREAMHUB_DEBUG_TAB"],
+           let tab = AppTab(rawValue: name) {
+            return tab
+        }
+        #endif
+        return .home
+    }
 
     private var wide: Bool { sizeClass == .regular }
 
@@ -39,7 +51,12 @@ private struct SignedInTabs: View {
                 // `tabItem`, not the `Tab` builder: that one is iOS 18, and
                 // this app runs back to iOS 16.
                 ForEach(AppTab.allCases) { tab in
-                    NavigationStack { tab.root }
+                    // Hidden from inside the stack as well as outside it: on
+                    // iPadOS 18 the bar floats at the top, and set outside
+                    // alone it stayed up over a tab's first screen.
+                    NavigationStack {
+                        tab.root.toolbar(wide ? .hidden : .automatic, for: .tabBar)
+                    }
                         .toolbar(wide ? .hidden : .automatic, for: .tabBar)
                         .tabItem { Label(tab.title, systemImage: tab.systemImage) }
                         .tag(tab)

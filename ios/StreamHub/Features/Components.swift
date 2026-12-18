@@ -30,6 +30,22 @@ extension View {
             .background(Color.streamHubSurface.opacity(0.72), in: shape)
     }
 
+    /// The page colour the web and the television sit on, in place of the
+    /// system's pure black — on a scroll view, and behind a list's rows.
+    func streamHubPage() -> some View {
+        self
+            .scrollContentBackground(.hidden)
+            .background(Color.streamHubBackground.ignoresSafeArea())
+    }
+
+    /// Keeps a column of text or rows from running the width of an iPad, a
+    /// Mac window or an opened-out fold, and centres what is left.
+    func readableColumn(_ width: CGFloat = 720) -> some View {
+        self
+            .frame(maxWidth: width, alignment: .leading)
+            .frame(maxWidth: .infinity)
+    }
+
     /// The translucent capsule every secondary action wears. Accent red is
     /// for progress and selection, so it appears here only on what is selected.
     func secondaryCapsule(tint: Color = .primary) -> some View {
@@ -157,7 +173,14 @@ struct ArtworkCard: View {
     var subtitle: String?
     let posterURL: URL?
     var progress: Double?
-    var width: CGFloat = StreamHubStyle.cardWidth
+    /// Nil takes the rail width for the space there is: a telephone shows
+    /// about two and a half cards, a wide screen larger ones.
+    var fixedWidth: CGFloat?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var width: CGFloat {
+        fixedWidth ?? (sizeClass == .regular ? StreamHubStyle.wideCardWidth : StreamHubStyle.cardWidth)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -242,21 +265,33 @@ struct PlayButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.headline.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                // On the label itself, not on the button: a prominent button
-                // colours its text from its tint, and this tint is white.
-                .foregroundStyle(Color.black)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 124)
-                .frame(maxWidth: .infinity)
+            PlayLabel(title: title, systemImage: systemImage)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .buttonBorderShape(.capsule)
         .tint(.white)
+    }
+}
+
+/// A view of its own so it can ask whether the button is enabled: black on
+/// the white capsule, and grey once the system dims that capsule to nothing
+/// — black on it then was a label nobody could read.
+private struct PlayLabel: View {
+    let title: String
+    let systemImage: String
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.headline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            // On the label itself, not on the button: a prominent button
+            // colours its text from its tint, and this tint is white.
+            .foregroundStyle(enabled ? Color.black : Color.white.opacity(0.6))
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -270,13 +305,17 @@ struct CircleIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 17, weight: .semibold))
-                .frame(width: 44, height: 44)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                // The height of the Play capsule beside it. Drawn rather than
+                // `.bordered`: that style pads its label, and the circle came
+                // out as a wide lozenge that pushed the row off the screen.
+                .frame(width: 50, height: 50)
+                .background(isOn ? Color.streamHubAccent : Color.streamHubSurfaceRaised, in: Circle())
+                .contentShape(Circle())
         }
-        .buttonStyle(.bordered)
-        // `.circle` is iOS 17; on a 44-point square this radius is one.
-        .buttonBorderShape(.roundedRectangle(radius: 22))
-        .tint(isOn ? .streamHubAccent : .primary)
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight)
         .accessibilityLabel(accessibilityLabel)
     }
 }

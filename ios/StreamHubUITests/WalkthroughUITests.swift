@@ -27,6 +27,10 @@ final class WalkthroughUITests: XCTestCase {
         let username = app.textFields["Username"]
         XCTAssertTrue(username.waitForExistence(timeout: 20), "the sign-in screen never appeared")
         username.tap()
+        // A simulator's first keyboard comes with a tip sheet over it, and
+        // typing into that types nowhere.
+        let keyboardTip = app.buttons["Continue"]
+        if keyboardTip.waitForExistence(timeout: 3) { keyboardTip.tap() }
         username.typeText("viewer")
 
         let password = app.secureTextFields["Password"]
@@ -69,6 +73,9 @@ final class WalkthroughUITests: XCTestCase {
         // the signal, not a fixed sleep.
         let firstPoster = app.scrollViews.buttons.firstMatch
         XCTAssertTrue(firstPoster.waitForExistence(timeout: 90), "no search results arrived")
+        // The artwork follows the results by a moment, and a screenshot of
+        // grey cards says nothing about whether posters load.
+        sleep(5)
         capture(app, "05-search")
 
         // MARK: Detail

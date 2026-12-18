@@ -20,8 +20,9 @@ struct LibraryView: View {
     }
 
     private var columns: [GridItem] {
-        let count = sizeClass == .compact ? 3 : 6
-        return Array(repeating: GridItem(.flexible(), spacing: 14), count: count)
+        // As many as fit, not a count per device: three across a telephone,
+        // and whatever an iPad, a Mac window or an opened fold has room for.
+        [GridItem(.adaptive(minimum: sizeClass == .compact ? 100 : 148), spacing: StreamHubStyle.gap, alignment: .top)]
     }
 
     var body: some View {
@@ -67,7 +68,7 @@ struct LibraryView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, StreamHubStyle.gutter)
             .padding(.vertical, 12)
 
             if !loading, currentIsEmpty {
@@ -81,6 +82,7 @@ struct LibraryView: View {
                 .padding(.top, 40)
             }
         }
+        .streamHubPage()
         .navigationTitle("Library")
         .navigationDestination(for: MediaSelection.self) { DetailView(selection: $0) }
         .toolbar {
@@ -106,7 +108,13 @@ struct LibraryView: View {
         VStack(alignment: .leading, spacing: 6) {
             RemoteImage(url: model.posterURL(poster))
                 .aspectRatio(2 / 3, contentMode: .fill)
-                .clipShape(.rect(cornerRadius: 10))
+                .clipShape(.rect(cornerRadius: StreamHubStyle.cardRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: StreamHubStyle.cardRadius, style: .continuous)
+                        .strokeBorder(.white.opacity(0.10), lineWidth: 0.5)
+                }
+                .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: StreamHubStyle.cardRadius, style: .continuous))
+                .hoverEffect(.highlight)
             Text(title)
                 .font(.caption.weight(.medium))
                 .lineLimit(2)
@@ -146,21 +154,28 @@ struct SettingsView: View {
                     Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 }
             }
+            .listRowBackground(Color.streamHubSurface)
 
             Section {
                 NavigationLink {
                     PairTvView()
                 } label: {
-                    Label("Connect a TV", systemImage: "tv.badge.wifi")
+                    Label("Connect a TV", systemImage: "tv")
                 }
             } footer: {
                 Text("Sign a television in with the code it is showing, instead of typing a password on a remote.")
             }
+            .listRowBackground(Color.streamHubSurface)
 
             Section {
                 Button("Sign Out", role: .destructive) { model.signOut() }
             }
+            .listRowBackground(Color.streamHubSurface)
         }
+        // Three short rows stretched across an iPad read as a form somebody
+        // forgot to lay out.
+        .readableColumn(640)
+        .streamHubPage()
         .navigationTitle("Settings")
     }
 }

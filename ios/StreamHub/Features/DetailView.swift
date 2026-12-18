@@ -242,6 +242,7 @@ struct DetailView: View {
     @State private var playing: PlaybackRequest?
     @State private var startWhenReady = false
     @State private var showingRemote = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(selection: MediaSelection) {
         self.selection = selection
@@ -257,7 +258,9 @@ struct DetailView: View {
                 if detail.sources.count > 1 { sourceList }
             }
             .padding(.vertical, 12)
+            .background(alignment: .top) { backdrop }
         }
+        .streamHubPage()
         .navigationTitle(detail.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .navigationBarTrailing) { CastButton() } }
@@ -288,45 +291,87 @@ struct DetailView: View {
         }
     }
 
+    /// Side by side where there is room for it, stacked and centred where
+    /// there is not. Decided by the width on offer, so it follows an iPad in
+    /// Split View, a Mac window being dragged narrower and a fold being opened.
     private var hero: some View {
-        HStack(alignment: .top, spacing: 18) {
-            RemoteImage(url: model.posterURL(detail.posterUrl))
-                .frame(width: 128, height: 192)
-                .clipShape(.rect(cornerRadius: 12))
-                .shadow(radius: 10, y: 5)
-
-            VStack(alignment: .leading, spacing: 12) {
-                Text(detail.title)
-                    .font(.title2.weight(.bold))
-                    .lineLimit(3)
-
-                Text(metadata)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 10) {
-                    PlayButton(title: playTitle) { play() }
-                        .disabled(detail.sources.isEmpty)
-
-                    CircleIconButton(
-                        systemImage: detail.favorite == nil ? "plus" : "checkmark",
-                        accessibilityLabel: detail.favorite == nil ? "Add to Library" : "Remove from Library",
-                        isOn: detail.favorite != nil
-                    ) {
-                        Task { await detail.toggleFavorite(model.api) }
-                    }
+        Group {
+            if sizeClass == .regular {
+                HStack(alignment: .bottom, spacing: 28) {
+                    poster(width: 210)
+                    heroText(alignment: .leading)
+                        .frame(maxWidth: 460, alignment: .leading)
+                    Spacer(minLength: 0)
                 }
-
-                if let best = detail.sources.first {
-                    Text(describe(best))
-                        .font(.footnote)
-                        // Green, not red: ads having been removed is the thing
-                        // that went right.
-                        .foregroundStyle(best.adSeconds > 0 ? .green : .secondary)
+            } else {
+                VStack(spacing: 18) {
+                    poster(width: 168)
+                    heroText(alignment: .center)
                 }
+                .frame(maxWidth: .infinity)
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, StreamHubStyle.gutter)
+        .padding(.top, 8)
+    }
+
+    private func poster(width: CGFloat) -> some View {
+        RemoteImage(url: model.posterURL(detail.posterUrl))
+            .frame(width: width, height: width * 3 / 2)
+            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(.white.opacity(0.12), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
+    }
+
+    private func heroText(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 12) {
+            Text(detail.title)
+                .font(sizeClass == .regular ? .largeTitle.weight(.bold) : .title2.weight(.bold))
+                .lineLimit(3)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
+
+            Text(metadata)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 12) {
+                PlayButton(title: playTitle) { play() }
+                    .disabled(detail.sources.isEmpty)
+
+                CircleIconButton(
+                    systemImage: detail.favorite == nil ? "plus" : "checkmark",
+                    accessibilityLabel: detail.favorite == nil ? "Add to Library" : "Remove from Library",
+                    isOn: detail.favorite != nil
+                ) {
+                    Task { await detail.toggleFavorite(model.api) }
+                }
+            }
+            .padding(.top, 4)
+
+            if let best = detail.sources.first {
+                Text(describe(best))
+                    .font(.footnote)
+                    // Green, not red: ads having been removed is the thing
+                    // that went right.
+                    .foregroundStyle(best.adSeconds > 0 ? Color.streamHubGreen : .secondary)
+            }
+        }
+    }
+
+    /// The poster again, out of focus, as the light behind the hero — the
+    /// television's backdrop, made from the one picture a title comes with.
+    private var backdrop: some View {
+        RemoteImage(url: model.posterURL(detail.posterUrl))
+            .frame(height: 460)
+            .blur(radius: 50)
+            .opacity(0.55)
+            .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var metadata: String {
@@ -407,7 +452,7 @@ struct DetailView: View {
                             Text(source.sourceLabel).foregroundStyle(.primary)
                             Text(describe(source))
                                 .font(.caption)
-                                .foregroundStyle(source.adSeconds > 0 ? .green : .secondary)
+                                .foregroundStyle(source.adSeconds > 0 ? Color.streamHubGreen : .secondary)
                         }
                         Spacer()
                         Image(systemName: "play.circle").foregroundStyle(.secondary)
@@ -420,6 +465,7 @@ struct DetailView: View {
                 Divider().padding(.leading, 20)
             }
         }
+        .frame(maxWidth: 720, alignment: .leading)
     }
 
     private func describe(_ source: Source) -> String {

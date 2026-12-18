@@ -79,14 +79,18 @@ struct SignInView: View {
                         if busy {
                             ProgressView().frame(maxWidth: .infinity)
                         } else {
-                            Text("Sign In").frame(maxWidth: .infinity)
+                            Text("Sign In")
+                                .font(.headline)
+                                // Black on the white capsule; grey once the
+                                // system dims the capsule for an empty form.
+                                .foregroundStyle(login.isEmpty || password.isEmpty ? Color.white.opacity(0.6) : Color.black)
+                                .frame(maxWidth: .infinity)
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .buttonBorderShape(.capsule)
                     .tint(.white)
-                    .foregroundStyle(.black)
                     .disabled(busy || login.isEmpty || password.isEmpty)
                     .padding(.top, 20)
 
@@ -104,7 +108,21 @@ struct SignInView: View {
             Image("Mountains").resizable().scaledToFill()
                 .overlay(.black.opacity(0.32)).ignoresSafeArea()
         }
-        .onAppear { focus = .login }
+        .onAppear {
+            #if DEBUG
+            // A debug build can be signed in from its launch environment, so
+            // a simulator nothing can type into can still be looked at.
+            // Compiled out of anything that ships.
+            if let seed = ProcessInfo.processInfo.environment["STREAMHUB_DEBUG_LOGIN"]?
+                .split(separator: ":", maxSplits: 1), seed.count == 2 {
+                login = String(seed[0])
+                password = String(seed[1])
+                submit()
+                return
+            }
+            #endif
+            focus = .login
+        }
     }
 
     private func submit() {

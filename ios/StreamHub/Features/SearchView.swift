@@ -93,6 +93,7 @@ struct SearchView: View {
         // stays focused over the results, and the first tap on a poster only
         // puts the keyboard away.
         .scrollDismissesKeyboard(.immediately)
+        .streamHubPage()
         .overlay {
             if search.searching { ProgressView() }
         }
