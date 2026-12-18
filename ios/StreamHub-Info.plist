@@ -15,6 +15,12 @@
 		<string>audio</string>
 	</array>
 
+	<!-- Answers the export-compliance question once, here, instead of on
+	     every upload: the app's only cryptography is the system's own TLS
+	     and Keychain, which is the exempt case. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
 	<!-- Only local addresses, and only over the loopback and local network. A
 	     development server runs on the Mac over plain http; the real deployment
 	     is https and needs no exception, so this is not a hole in it. -->
