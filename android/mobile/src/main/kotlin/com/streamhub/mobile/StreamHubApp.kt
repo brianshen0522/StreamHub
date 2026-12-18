@@ -1,5 +1,6 @@
 package com.streamhub.mobile
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -244,7 +245,10 @@ private fun SignedIn(container: AppContainer, session: Session, onSignedOut: () 
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (!showTabs) return@Scaffold
-            Column {
+            // The tab bar used to keep this clear of the system's own bar.
+            // With the tabs down the side nothing did, and on a tablet the
+            // cast bar sat underneath the taskbar.
+            Column(if (wide) Modifier.navigationBarsPadding() else Modifier) {
                 // Above the tabs, so leaving the remote screen does not look
                 // like the cast stopped. Hidden on the remote screen itself,
                 // where it would only duplicate what is already on screen.

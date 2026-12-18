@@ -1,5 +1,7 @@
 package com.streamhub.mobile.detail
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +74,14 @@ fun DetailScreen(
             state.loading -> LoadingState(Modifier.padding(padding))
             state.error != null -> ErrorState(state.error!!, viewModel::load, Modifier.padding(padding))
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                // Held to a column on a wide screen, where a source row
+                // stretched edge to edge is a name at one side and its
+                // chevron a hand's width away.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .wrapContentWidth(Alignment.CenterHorizontally)
+                    .widthIn(max = 840.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
             ) {
                 item {

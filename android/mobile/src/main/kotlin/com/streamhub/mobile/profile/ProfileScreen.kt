@@ -1,5 +1,8 @@
 package com.streamhub.mobile.profile
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +37,11 @@ fun ProfileScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            // On a tablet a settings list as wide as the screen puts a label
+            // at one edge and its button at the other. Held to a readable
+            // column and centred; a phone never reaches the limit.
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = 640.dp)
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {

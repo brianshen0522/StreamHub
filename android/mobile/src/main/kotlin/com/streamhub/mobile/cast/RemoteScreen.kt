@@ -1,5 +1,6 @@
 package com.streamhub.mobile.cast
 
+import androidx.compose.foundation.layout.PaddingValues
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -337,7 +338,7 @@ fun RemoteScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
             ) {
                 TextButton(
                     onClick = { onFullscreen() },
@@ -345,7 +346,7 @@ fun RemoteScreen(
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                ) { Text("Fullscreen") }
+                ) { Text("Fullscreen", maxLines = 1, softWrap = false) }
                 TextButton(
                     // Where the bar is, not the last report — that is up to a
                     // second old, and a handover is meant to be seamless.
@@ -353,13 +354,13 @@ fun RemoteScreen(
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
-                ) { Text("Play on this phone") }
+                ) { Text("Play on this phone", maxLines = 1, softWrap = false) }
                 TextButton(
                     onClick = onStop,
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
                     ),
-                ) { Text(if (lost) "Disconnect" else "Stop") }
+                ) { Text(if (lost) "Disconnect" else "Stop", maxLines = 1, softWrap = false) }
             }
         }
     }
@@ -386,11 +387,14 @@ private fun SkipButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.semantics { contentDescription = description },
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         colors = ButtonDefaults.textButtonColors(
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
     ) {
-        Text(text = label, style = MaterialTheme.typography.titleMedium)
+        // One line, always: on a folded phone's cover screen "−10" broke
+        // into "−1" over "0".
+        Text(text = label, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
     }
 }
 
