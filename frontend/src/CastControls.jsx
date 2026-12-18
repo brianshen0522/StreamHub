@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCast } from "./cast.js";
-import { getRealtimeDeviceName } from "./realtime.js";
+import { getRealtimeDeviceName, getRealtimeSessionId } from "./realtime.js";
 
 /**
  * The other hand on the same remote-controlled device, if any.
@@ -13,6 +13,15 @@ import { getRealtimeDeviceName } from "./realtime.js";
 function otherController(state) {
   const name = state?.controlledBy;
   if (!name) return null;
+  // By session id, which the server stamps: two phones of one model share a
+  // name, and comparing names hid each from the other.
+  const id = state.controlledBySessionId;
+  if (id) {
+    const own = getRealtimeSessionId();
+    // Not knowing who this is yet is not evidence of a stranger.
+    return !own || id === own ? null : name;
+  }
+  // A server from before the id existed.
   const own = getRealtimeDeviceName();
   return own && name === own ? null : name;
 }
