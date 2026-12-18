@@ -533,6 +533,10 @@ export function RemotePanel({ t, poster, canSend, onSendCurrent }) {
               ? `${device.deviceName} · ${t?.disconnected || "Disconnected"}`
               : r.idle
                 ? (t?.castConnectedTo || "Connected to {device}").replace("{device}", device.deviceName)
+                : state?.error
+                  // Not paused: it gave up. Saying "playing" over a dead
+                  // screen makes Play look ignored; Play there means retry.
+                  ? (t?.castFailedOnDevice || "{device} could not play this").replace("{device}", device.deviceName)
                 : (t?.castPlayingOnDevice || "Playing on {device}").replace("{device}", device.deviceName)}
           </span>
         </div>
