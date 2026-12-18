@@ -11,12 +11,25 @@
  * That is also why the file appears at the end rather than streaming to disk
  * as it downloads (which is what this file used to do, on browsers with the
  * File System Access API): a file handle cannot be reopened after a reload
- * without prompting, but IndexedDB can. The segments are assembled into one
- * Blob — disk-backed, not memory — and saved when the last one lands.
+ * without prompting, but IndexedDB can. The file is assembled into one Blob —
+ * disk-backed, not memory — and saved when the last segment lands.
  *
  * The playlist is run through the same stripAds() filter the player uses, so
- * the saved file matches what was watched. Segments are concatenated as raw
- * MPEG-TS; the result plays in VLC / mpv / IINA.
+ * the saved file matches what was watched.
+ *
+ * What is saved is an .mp4: the stored MPEG-TS segments are remuxed (remux.js
+ * — H.264 and AAC copied as they are, nothing re-encoded) into an ordinary
+ * MP4 with one continuous timeline, which QuickTime, Windows, phones and VLC
+ * all open and seek in. The segments are read back and remuxed one at a time,
+ * and the output is handed to the Blob a few megabytes at a time, so neither
+ * the input nor the output is ever in memory whole. remux.js and the two
+ * libraries behind it are fetched only at this point, with import().
+ *
+ * A download is never lost to that step. Anything the remux refuses or trips
+ * over — HEVC, audio that is not AAC, a segment that is not a transport
+ * stream, the chunk failing to load — and the segments are concatenated as
+ * raw MPEG-TS into a .ts instead, exactly as this file always did; that plays
+ * in VLC / mpv / IINA.
  */
 
 import { stripAds } from "./adfilter.js";
@@ -158,6 +171,20 @@ function readChunks(id, count) {
     );
     if (parts.some((part) => !part)) throw new Error("A downloaded segment is missing from storage.");
     return parts;
+  });
+}
+
+/** One stored segment's bytes, for the remux, which takes them one at a time. */
+function readChunkBytes(id, index) {
+  return idb(async (db) => {
+    const stored = await new Promise((resolve, reject) => {
+      const request = db.transaction("chunks").objectStore("chunks").get([id, index]);
+      request.onsuccess = () => resolve(request.result ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    if (stored?.data) return new Uint8Array(stored.data);
+    if (stored?.blob) return new Uint8Array(await stored.blob.arrayBuffer());
+    throw new Error("A downloaded segment is missing from storage.");
   });
 }
 
@@ -409,10 +436,55 @@ function saveBlob(blob, fileName) {
   setTimeout(() => URL.revokeObjectURL(href), 600_000);
 }
 
-/** Assemble what is stored and hand it to the browser as a file. */
+/**
+ * The stored segments as one MP4. Each 4 MB of output becomes its own Blob
+ * straight away, so what is held in memory at any moment is one segment, the
+ * muxer's bookkeeping, and the part being filled — not the film.
+ */
+async function buildMp4(record) {
+  const { remuxTsToMp4 } = await import("./remux.js");
+  const parts = [];
+  async function* segments() {
+    for (let index = 0; index < record.segments.length; index += 1) {
+      yield await readChunkBytes(record.id, index);
+    }
+  }
+  const { head } = await remuxTsToMp4(segments(), {
+    append: (bytes) => { parts.push(new Blob([bytes])); },
+  });
+  return new Blob([head, ...parts], { type: "video/mp4" });
+}
+
+/**
+ * The name without its extension. The extension is decided when the file is
+ * saved, not when the record is made: records from before the MP4 remux carry
+ * ".ts", and a remux that falls back has to be able to say ".ts" again.
+ */
+function baseFileName(record) {
+  return String(record.fileName || "video").replace(/\.(ts|mp4)$/i, "") || "video";
+}
+
+/**
+ * Assemble what is stored and hand it to the browser as a file: an .mp4, or
+ * the raw .ts when the remux cannot be done. Returns the name it was saved as.
+ */
 async function assembleAndSave(record) {
-  const parts = await readChunks(record.id, record.segments.length);
-  saveBlob(new Blob(parts, { type: "video/mp2t" }), record.fileName);
+  const base = baseFileName(record);
+  let blob;
+  let fileName;
+  try {
+    blob = await buildMp4(record);
+    fileName = `${base}.mp4`;
+  } catch (error) {
+    // Nothing has been consumed — the segments are still in storage — so the
+    // old path can run over them untouched.
+    console.warn("[download] MP4 remux failed, saving the transport stream instead:", error);
+    const parts = await readChunks(record.id, record.segments.length);
+    blob = new Blob(parts, { type: "video/mp2t" });
+    fileName = `${base}.ts`;
+  }
+  saveBlob(blob, fileName);
+  return fileName;
 }
 
 /**
@@ -455,7 +527,8 @@ export async function downloadStream({ id, url, fileName, onProgress, signal }) 
     // append half of a different encode onto this one.
     record = {
       id,
-      fileName: `${sanitizeFileName(fileName)}.ts`,
+      // The extension here is nominal; assembleAndSave decides the real one.
+      fileName: `${sanitizeFileName(fileName)}.mp4`,
       segments,
       completedSegments: 0,
       bytes: 0,
@@ -576,7 +649,7 @@ export async function downloadStream({ id, url, fileName, onProgress, signal }) 
   await persist(true);
 
   report({ phase: "assembling", done: record.completedSegments, total: record.segments.length, bytes: record.bytes });
-  await assembleAndSave(record);
+  const savedAs = await assembleAndSave(record);
   await clearDownload(id, record.segments.length);
 
   report({ phase: "done", done: record.segments.length, total: record.segments.length, bytes: record.bytes });
@@ -584,6 +657,6 @@ export async function downloadStream({ id, url, fileName, onProgress, signal }) 
     bytes: record.bytes,
     segments: record.segments.length,
     removedSeconds: record.removedSeconds,
-    fileName: record.fileName,
+    fileName: savedAs,
   };
 }
