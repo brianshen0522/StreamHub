@@ -25,12 +25,12 @@ panel driven at a 1920×1080 layout. Every rule below has to hold on that.
 ## Tokens (CSS custom properties on `:root`)
 
 Colour
-- `--bg: #08090c` page; `--surface: #15171c` cards/controls; `--surface-2: #1f222a` raised.
-- `--text: #f5f5f7`; `--text-2: rgba(245,245,247,.68)`; `--text-3: rgba(245,245,247,.44)`.
-- `--accent: #e5383b` StreamHub red — brand mark, progress fills, primary
-  button **at rest**. Never the focus indicator.
+- `--bg: #090a0e` page; `--surface: #16171c` cards/controls; `--surface-2: #24252b` raised.
+- `--text: #ffffff`, `--text-2: rgba(245,245,247,.78)`, `--text-3: rgba(245,245,247,.62)`.
+- `--accent: #e50914` StreamHub red — brand mark, progress fills, primary
+  button **at rest**. `--highlight: #ff4651` for small accent text and carets.
 - `--focus: #ffffff` — focus is always white (ring, filled button).
-- `--scrim: linear-gradient(...)` hero scrims: left-to-right `rgba(8,9,12,.95) → 0` over
+- `--scrim: linear-gradient(...)` hero scrims: left-to-right `rgba(9,10,14,.95) → 0` over
   the left 55%, bottom-to-top `--bg → 0` over the bottom 60%.
 
 Type (system CJK first: `"SamsungOneUI", "TizenSans", "Noto Sans CJK TC", "Noto Sans TC", "PingFang TC", sans-serif`)

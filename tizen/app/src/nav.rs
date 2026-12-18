@@ -48,8 +48,8 @@ pub struct PlayTarget {
     pub source: Option<Value>,
     /// Where to start, seconds. None = resume rules decide (Detail computes it).
     pub start_seconds: Option<f64>,
-    /// Started by a phone over the cast channel.
-    pub from_cast: bool,
+    /// Cast request number. Each play remounts the player, including repeats.
+    pub cast_request: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -109,6 +109,8 @@ struct Rt {
     rejected: Option<String>,
     /// What this set last said it is doing — re-sent after every reconnect.
     state: Option<Value>,
+    hidden: bool,
+    cast_request: u64,
     session_id: Option<String>,
     handler: Option<(u64, CommandHandler)>,
     handler_seq: u64,
@@ -153,6 +155,15 @@ pub fn library_version() -> ArcRwSignal<u64> {
 
 /// Start the socket whenever a session exists; stop when it goes away.
 pub fn start() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        set_hidden(doc.hidden());
+        let observed = doc.clone();
+        let visibility = Closure::<dyn FnMut()>::new(move || set_hidden(observed.hidden()));
+        if doc.add_event_listener_with_callback("visibilitychange", visibility.as_ref().unchecked_ref()).is_ok() {
+            visibility.forget();
+        }
+    }
+
     // Deferred one task: main() calls this before mount_to_body, which is what
     // initialises the executor an Effect is scheduled on.
     Timeout::new(0, || {
@@ -217,11 +228,11 @@ fn heartbeat() {
     });
 }
 
-fn schedule_reconnect(ms: u32) {
-    let timer = Timeout::new(ms, || {
+fn schedule_reconnect(ms: u32, refresh_first: bool) {
+    let timer = Timeout::new(ms, move || {
         RT.with(|rt| rt.borrow_mut().reconnect = None);
         if session::current().is_some() {
-            connect();
+            connect_attempt(refresh_first);
         }
     });
     RT.with(|rt| rt.borrow_mut().reconnect = Some(timer));
@@ -231,9 +242,8 @@ fn connect() {
     connect_attempt(false);
 }
 
-/// One attempt: refresh first at most once, and only when the token is
-/// about to lapse by its own lifetime, then open the socket regardless.
-fn connect_attempt(refreshed: bool) {
+/// An expired socket needs a refresh even if the token's local age is unknown.
+fn connect_attempt(refresh_first: bool) {
     let Some(current) = session::current() else { return };
     let busy = RT.with(|rt| {
         let mut rt = rt.borrow_mut();
@@ -248,27 +258,29 @@ fn connect_attempt(refreshed: bool) {
     }
     let age = token_age_ms(&current.access_token);
     let remaining = token_lifetime_ms(&current.access_token).map(|life| life - age);
-    if !should_refresh_first(remaining, refreshed) {
+    if !should_refresh_first(remaining, refresh_first) {
         open_socket(current.access_token);
         return;
     }
-    wasm_bindgen_futures::spawn_local(async {
+    wasm_bindgen_futures::spawn_local(async move {
         let result = api::refresh().await;
         RT.with(|rt| rt.borrow_mut().connecting = false);
+        let Some(latest) = session::current() else { return };
         match result {
-            Ok(()) => connect_attempt(true),
-            Err(e) if e.is_offline() => {
-                let ms = next_backoff();
-                schedule_reconnect(ms);
-            }
-            // The refresh token is dead too; api::refresh signed out.
+            Ok(()) => open_socket(latest.access_token),
+            Err(_) if latest.access_token != current.access_token => connect(),
+            Err(e) if retry_refresh(e.status) => schedule_reconnect(next_backoff(), true),
             Err(_) => {}
         }
     });
 }
 
-fn should_refresh_first(remaining_ms: Option<f64>, already_refreshed: bool) -> bool {
-    !already_refreshed && remaining_ms.is_some_and(|r| r < EXPIRY_MARGIN_MS)
+fn should_refresh_first(remaining_ms: Option<f64>, forced: bool) -> bool {
+    forced || remaining_ms.is_some_and(|r| r < EXPIRY_MARGIN_MS)
+}
+
+fn retry_refresh(status: u16) -> bool {
+    matches!(status, 0 | 429 | 500..=599)
 }
 
 /// How long this client has held `token`, by the monotonic clock. A token
@@ -304,7 +316,7 @@ fn open_socket(token: String) {
         Err(_) => {
             RT.with(|rt| rt.borrow_mut().connecting = false);
             let ms = next_backoff();
-            schedule_reconnect(ms);
+            schedule_reconnect(ms, false);
             return;
         }
     };
@@ -382,19 +394,7 @@ fn on_closed(id: u64, code: u16) {
     }
     let attempts = RT.with(|rt| rt.borrow().attempts);
     match close_action(code, attempts) {
-        CloseAction::RefreshThenReconnect => {
-            RT.with(|rt| rt.borrow_mut().attempts = 0);
-            wasm_bindgen_futures::spawn_local(async {
-                match api::refresh().await {
-                    Ok(()) => connect(),
-                    Err(e) if e.is_offline() => {
-                        let ms = next_backoff();
-                        schedule_reconnect(ms);
-                    }
-                    Err(_) => {}
-                }
-            });
-        }
+        CloseAction::RefreshThenReconnect => connect_attempt(true),
         CloseAction::Stop => {
             let current = session::current().map(|s| s.access_token);
             if current.as_deref() == Some(token.as_str()) {
@@ -406,7 +406,7 @@ fn on_closed(id: u64, code: u16) {
         }
         CloseAction::Backoff(ms) => {
             RT.with(|rt| rt.borrow_mut().attempts = attempts.saturating_add(1));
-            schedule_reconnect(ms);
+            schedule_reconnect(ms, false);
         }
     }
 }
@@ -425,6 +425,25 @@ fn playback_frame(state: &Option<Value>) -> Value {
     json!({ "type": "playback", "state": state.clone().unwrap_or(Value::Null) })
 }
 
+fn receiver_frame(hidden: bool, state: &Option<Value>) -> Value {
+    if hidden {
+        json!({ "type": "playback", "withdraw": true })
+    } else {
+        playback_frame(state)
+    }
+}
+
+fn set_hidden(hidden: bool) {
+    let frame = RT.with(|rt| {
+        let mut rt = rt.borrow_mut();
+        (std::mem::replace(&mut rt.hidden, hidden) != hidden)
+            .then(|| receiver_frame(hidden, &rt.state))
+    });
+    if let Some(frame) = frame {
+        send_on_ready_socket(&frame);
+    }
+}
+
 fn on_frame(id: u64, text: &str) {
     let Ok(frame) = serde_json::from_str::<Value>(text) else { return };
     match frame.get("type").and_then(Value::as_str).unwrap_or("") {
@@ -438,7 +457,7 @@ fn on_frame(id: u64, text: &str) {
                 rt.attempts = 0;
                 reconnected = std::mem::replace(&mut rt.ever_ready, true);
                 rt.session_id = frame.get("sessionId").and_then(Value::as_str).map(str::to_string);
-                Some(playback_frame(&state))
+                (!rt.hidden).then(|| playback_frame(&state))
             });
             if let Some(f) = announce {
                 send_on_ready_socket(&f);
@@ -449,7 +468,7 @@ fn on_frame(id: u64, text: &str) {
                 library_version().update(|v| *v += 1);
             }
         }
-        "command" => on_command(&frame),
+        "command" if RT.with(|rt| !rt.borrow().hidden) => on_command(&frame),
         "favorites" | "progress" => library_version().update(|v| *v += 1),
         // receivers, server pings as frames, anything newer: not ours.
         _ => {}
@@ -489,7 +508,12 @@ fn on_command(frame: &Value) {
             }
         }
         None => {
-            if let Some(target) = command.get("playback").and_then(play_target) {
+            let request = RT.with(|rt| {
+                let mut rt = rt.borrow_mut();
+                rt.cast_request += 1;
+                rt.cast_request
+            });
+            if let Some(target) = command.get("playback").and_then(|p| play_target(p, request)) {
                 let on_player = nav::stack().with_untracked(|s| matches!(s.last(), Some(Route::Player(_))));
                 if on_player {
                     nav::replace(Route::Player(target));
@@ -504,7 +528,7 @@ fn on_command(frame: &Value) {
 /// A cast `play` as a PlayTarget. `streamUrl` is the provider's direct URL;
 /// the player resolves `/api/manifest` from it with this set's own token.
 /// `episodeUrl` is the progress key's season URL, as android/tv reads it.
-fn play_target(p: &Value) -> Option<PlayTarget> {
+fn play_target(p: &Value, request: u64) -> Option<PlayTarget> {
     let s = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let stream_url = s("streamUrl");
     if stream_url.is_empty() {
@@ -535,7 +559,7 @@ fn play_target(p: &Value) -> Option<PlayTarget> {
         episodes,
         source: Some(json!({ "directUrl": stream_url, "sourceLabel": s("subtitle") })),
         start_seconds: Some((position_ms / 1000.0).floor()),
-        from_cast: true,
+        cast_request: Some(request),
     })
 }
 
@@ -544,11 +568,16 @@ fn play_target(p: &Value) -> Option<PlayTarget> {
 /// Say what this set is doing (`None` = idle). Remembered and re-sent after
 /// every reconnect. Allowed fields: provider, itemUrl, title, subtitle,
 /// posterUrl, episodeLabel, positionMs, durationMs, paused (intent),
-/// buffering, hasNext, hasPrevious, controlledBy.
+/// buffering, error, hasNext, hasPrevious, controlledBy (fallback).
 pub fn publish_state(state: Option<Value>) {
-    let frame = playback_frame(&state);
-    RT.with(|rt| rt.borrow_mut().state = state);
-    send_on_ready_socket(&frame);
+    let frame = RT.with(|rt| {
+        let mut rt = rt.borrow_mut();
+        rt.state = state;
+        (!rt.hidden).then(|| playback_frame(&rt.state))
+    });
+    if let Some(frame) = frame {
+        send_on_ready_socket(&frame);
+    }
 }
 
 /// Register the on-screen player for transport commands. Returns a token for
@@ -647,15 +676,16 @@ mod tests {
     }
 
     #[test]
-    fn pre_connect_refresh_is_bounded_and_clock_free() {
+    fn pre_connect_refresh_uses_token_age_or_an_explicit_expiry() {
         let life = 14_400_000.0;
         // A fresh token is never "expiring", however wrong the wall clock is:
         // its age comes from when this client received it.
         assert!(!should_refresh_first(Some(life - 0.0), false));
         // Held almost its whole life: refresh before connecting…
         assert!(should_refresh_first(Some(life - (life - 30_000.0)), false));
-        // …but only once per attempt — the refreshed token opens the socket.
-        assert!(!should_refresh_first(Some(10.0), true));
+        // A stored token can be expired regardless of its local age.
+        assert!(should_refresh_first(Some(life), true));
+        assert!(should_refresh_first(None, true));
         assert!(!should_refresh_first(None, false));
     }
 
@@ -666,12 +696,30 @@ mod tests {
             "title": "T", "episodeLabel": "02", "prevEpisodeLabel": "01", "nextEpisodeLabel": "03",
             "episodeUrl": "https://d/1", "subtitle": "線路1", "positionMs": 61500
         });
-        let t = play_target(&p).unwrap();
+        let t = play_target(&p, 1).unwrap();
         assert_eq!(t.episodes, vec!["01", "02", "03"]);
         assert_eq!(t.start_seconds, Some(61.0));
-        assert!(t.from_cast);
+        assert_eq!(t.cast_request, Some(1));
+        assert_ne!(Some(t.clone()), play_target(&p, 2));
         assert_eq!(t.source.unwrap()["directUrl"], "https://cdn/x.m3u8");
-        assert!(play_target(&json!({ "title": "no url" })).is_none());
+        assert!(play_target(&json!({ "title": "no url" }), 1).is_none());
+    }
+
+    #[test]
+    fn refresh_backoff_is_for_transient_errors() {
+        for status in [0, 429, 500, 503, 599] {
+            assert!(retry_refresh(status));
+        }
+        for status in [400, 401, 403, 404] {
+            assert!(!retry_refresh(status));
+        }
+    }
+
+    #[test]
+    fn hidden_receiver_withdraws_and_restores_error_state() {
+        let state = Some(json!({ "title": "T", "error": true, "paused": true }));
+        assert_eq!(receiver_frame(true, &state), json!({ "type": "playback", "withdraw": true }));
+        assert_eq!(receiver_frame(false, &state), playback_frame(&state));
     }
 
     #[test]

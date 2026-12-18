@@ -98,12 +98,13 @@ struct Ui {
     flash: RwSignal<Option<(bool, u64)>>,
     /// The episode strip, with the focused index.
     strip: RwSignal<Option<usize>>,
+    episodes: RwSignal<Vec<String>>,
     /// Per episode: (watched fraction, completed), once /me/progress answered.
     strip_info: RwSignal<Vec<(f64, bool)>>,
 }
 
 impl Ui {
-    fn new(start_s: u64) -> Self {
+    fn new(start_s: u64, episodes: Vec<String>) -> Self {
         Ui {
             status: RwSignal::new("idle".into()),
             backend: RwSignal::new(String::new()),
@@ -125,6 +126,7 @@ impl Ui {
             scrub: RwSignal::new(false),
             flash: RwSignal::new(None),
             strip: RwSignal::new(None),
+            episodes: RwSignal::new(episodes),
             strip_info: RwSignal::new(Vec::new()),
         }
     }
@@ -244,7 +246,16 @@ fn neighbour(target: &PlayTarget, label: String) -> PlayTarget {
     }
 }
 
-fn teardown(id: u64) {
+fn with_cast_episodes(mut target: PlayTarget, episodes: Vec<String>) -> Option<PlayTarget> {
+    // A missing or renamed episode leaves the sender's window in place.
+    if !episodes.contains(&target.episode_label) {
+        return None;
+    }
+    target.episodes = episodes;
+    Some(target)
+}
+
+fn teardown(id: u64, replacing: bool) {
     let Some(ctl) = ACTIVE.with(|a| {
         let mut a = a.borrow_mut();
         if a.as_ref().map(|c| c.id) == Some(id) { a.take() } else { None }
@@ -264,7 +275,9 @@ fn teardown(id: u64) {
     if started && !ended {
         ctl.report("pause");
     }
-    realtime::publish_state(None);
+    if !replacing {
+        realtime::publish_state(None);
+    }
     realtime::clear_command_handler(cmd_id);
     focus::set_screen_handler(None);
     if let Some(a) = abort {
@@ -284,14 +297,14 @@ impl Ctl {
         // the old one's cleanup runs; end the old one first, so it cannot
         // clear handlers this one installs.
         if let Some(old) = ACTIVE.with(|a| a.borrow().as_ref().map(|c| c.id)) {
-            teardown(old);
+            teardown(old, true);
         }
         let id = SEQ.with(|s| {
             s.set(s.get() + 1);
             s.get()
         });
         let start_ms = target.start_seconds.unwrap_or(0.0).max(0.0) * 1000.0;
-        let ui = Ui::new((start_ms / 1000.0) as u64);
+        let ui = Ui::new((start_ms / 1000.0) as u64, target.episodes.clone());
         let ctl = Rc::new_cyclic(|me| Ctl {
             id,
             target,
@@ -316,24 +329,11 @@ impl Ctl {
         });
         *ctl.player.borrow_mut() = Some(avplay::Player::attach(on_event));
 
-        // Neighbours, for up-next, the 下一集 button and the cast remote.
-        {
-            let t = &ctl.target;
-            let ep = Some(t.episode_label.as_str());
-            let next = match resume::up_next(&t.episodes, ep, &[], Some(&t.season_url)) {
-                Some(UpNext::Episode(l)) => Some(neighbour(t, l)),
-                _ => None,
-            };
-            let prev = resume::previous_episode(&t.episodes, ep).map(|l| neighbour(t, l));
-            ui.has_next.set(next.is_some());
-            let mut s = ctl.s.borrow_mut();
-            s.next = next;
-            s.prev = prev;
-        }
-        let at_season_end = !ctl.target.episodes.is_empty()
-            && ctl.target.episodes.last() == Some(&ctl.target.episode_label);
-        if at_season_end {
-            ctl.resolve_next_season();
+        ctl.set_neighbours(&ctl.target);
+        if ctl.target.cast_request.is_some() {
+            ctl.resolve_cast_episodes();
+        } else if ctl.target.episodes.last() == Some(&ctl.target.episode_label) {
+            ctl.resolve_next_season(ctl.target.clone());
         }
 
         let weak = ctl.me.clone();
@@ -563,7 +563,6 @@ impl Ctl {
             let mut s = self.s.borrow_mut();
             s.started = true;
             s.ended = false;
-            s.intent_play = true;
             s.stall_since = 0.0;
             s.pos_ms = pos_ms;
         }
@@ -571,7 +570,9 @@ impl Ctl {
         self.ui.current_source.set(Some(idx));
         self.ui.source_label.set(label);
         self.ui.buffering.set(true);
-        self.player(|p| p.open(&url, pos_ms));
+        let paused = !self.s.borrow().intent_play;
+        self.player(|p| p.open(&url, pos_ms, paused));
+        self.publish();
         if let Some(b) = self.player(|p| p.backend()) {
             self.ui.backend.set(b);
         }
@@ -670,6 +671,7 @@ impl Ctl {
         web_sys::console::warn_1(&format!("player gave up: {msg}").into());
         self.s.borrow_mut().intent_play = false;
         self.ui.fatal.set(Some(msg));
+        self.ui.status.set("error".into());
         self.ui.notice.set(None);
         self.ui.buffering.set(false);
         self.ui.controls.set(false);
@@ -685,6 +687,7 @@ impl Ctl {
         self.ui.notice.set(Some("重新連線中…".into()));
         let (count, pos) = {
             let mut s = self.s.borrow_mut();
+            s.intent_play = true;
             if let Some(l) = s.ladder.as_mut() {
                 l.select(0);
             }
@@ -692,7 +695,9 @@ impl Ctl {
         };
         if count == 0 {
             self.s.borrow_mut().started = false;
+            self.ui.buffering.set(true);
             self.load_sources();
+            self.publish();
         } else {
             self.start_source(0, Tier::Manifest, pos);
         }
@@ -701,6 +706,9 @@ impl Ctl {
     // ── player events ──────────────────────────────────────────────────────
 
     fn on_event(&self, event: avplay::Event) {
+        if self.ui.fatal.get_untracked().is_some() {
+            return;
+        }
         match event {
             avplay::Event::State(state) => {
                 self.ui.status.set(state.clone());
@@ -1086,11 +1094,13 @@ impl Ctl {
     // ── episode strip ──────────────────────────────────────────────────────
 
     fn current_index(&self) -> usize {
-        self.target.episodes.iter().position(|e| *e == self.target.episode_label).unwrap_or(0)
+        self.ui.episodes.with_untracked(|episodes| {
+            episodes.iter().position(|e| *e == self.target.episode_label).unwrap_or(0)
+        })
     }
 
     fn open_strip(&self) {
-        let n = self.target.episodes.len();
+        let n = self.ui.episodes.with_untracked(Vec::len);
         if n == 0 {
             self.show_controls();
             return;
@@ -1114,12 +1124,11 @@ impl Ctl {
                 .unwrap_or_default();
             let map = resume::progress_map(&rows);
             let season = Some(t.season_url.as_str());
-            let per: Vec<Option<WatchProgress>> = t
-                .episodes
+            let Some(c) = weak.upgrade() else { return };
+            let per: Vec<Option<WatchProgress>> = c.ui.episodes.with_untracked(|episodes| episodes
                 .iter()
                 .map(|e| map.get(&resume::progress_key(season, Some(e))).cloned())
-                .collect();
-            let Some(c) = weak.upgrade() else { return };
+                .collect());
             let info = per
                 .iter()
                 .map(|p| match p {
@@ -1139,7 +1148,7 @@ impl Ctl {
 
     fn strip_key(&self, key: Key, repeat: bool) -> bool {
         let Some(idx) = self.ui.strip.get_untracked() else { return false };
-        let last = self.target.episodes.len().saturating_sub(1);
+        let last = self.ui.episodes.with_untracked(Vec::len).saturating_sub(1);
         match key {
             Key::Left => self.ui.strip.set(Some(idx.saturating_sub(1))),
             Key::Right => self.ui.strip.set(Some((idx + 1).min(last))),
@@ -1158,7 +1167,8 @@ impl Ctl {
             self.close_strip();
             return;
         }
-        let Some(label) = self.target.episodes.get(idx).cloned() else { return };
+        let episodes = self.ui.episodes.get_untracked();
+        let Some(label) = episodes.get(idx).cloned() else { return };
         let start = self
             .s
             .borrow()
@@ -1169,6 +1179,7 @@ impl Ctl {
             .unwrap_or(0.0);
         let mut next = neighbour(&self.target, label);
         next.start_seconds = Some(start);
+        next.episodes = episodes;
         nav::replace(Route::Player(next));
     }
 
@@ -1414,7 +1425,7 @@ impl Ctl {
                 self.nudge(dir * SEEK_STEP_MS);
             }
             Key::Up => self.show_controls(),
-            Key::Down if !self.target.episodes.is_empty() => self.open_strip(),
+            Key::Down if self.ui.episodes.with_untracked(|episodes| !episodes.is_empty()) => self.open_strip(),
             Key::Down => self.show_controls(),
             Key::Back if self.s.borrow().pending_seek.is_some() => self.cancel_seek(),
             Key::Back => self.leave(),
@@ -1425,7 +1436,16 @@ impl Ctl {
 
     fn on_command(&self, cmd: Command) {
         self.ui.driver.set(realtime::controlled_by());
+        let failed = self.ui.fatal.get_untracked().is_some();
         match cmd {
+            Command::Resume if failed => {
+                self.retry();
+                return;
+            }
+            Command::Pause | Command::Seek(_) if failed => {
+                self.publish();
+                return;
+            }
             Command::Pause => self.pause(),
             Command::Resume => self.play(),
             Command::Seek(ms) => {
@@ -1549,6 +1569,7 @@ impl Ctl {
                 // is "playing" to the remote, or its button reads wrong.
                 "paused": !s.intent_play,
                 "buffering": ui.buffering.try_get_untracked().unwrap_or(false),
+                "error": ui.fatal.try_get_untracked().flatten().is_some(),
                 "hasNext": s.next.is_some(),
                 "hasPrevious": s.prev.is_some(),
                 "controlledBy": realtime::controlled_by(),
@@ -1557,12 +1578,48 @@ impl Ctl {
         realtime::publish_state(Some(state));
     }
 
+    fn set_neighbours(&self, target: &PlayTarget) {
+        let ep = Some(target.episode_label.as_str());
+        let next = match resume::up_next(&target.episodes, ep, &[], Some(&target.season_url)) {
+            Some(UpNext::Episode(label)) => Some(neighbour(target, label)),
+            _ => None,
+        };
+        let prev = resume::previous_episode(&target.episodes, ep).map(|label| neighbour(target, label));
+        self.ui.has_next.set(next.is_some());
+        let mut s = self.s.borrow_mut();
+        s.next = next;
+        s.prev = prev;
+    }
+
+    fn resolve_cast_episodes(&self) {
+        if self.target.episode_label.is_empty() {
+            return;
+        }
+        let weak = self.me.clone();
+        let target = self.target.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let Some(episodes) = fetch_episodes(&target.provider, media::episode_source_url(&target)).await else { return };
+            let Some(target) = with_cast_episodes(target, episodes) else { return };
+            let Some(c) = weak.upgrade() else { return };
+            c.ui.episodes.set(target.episodes.clone());
+            c.ui.strip_info.set(Vec::new());
+            c.s.borrow_mut().strip_rows.clear();
+            if c.ui.strip.get_untracked().is_some() {
+                c.open_strip();
+            }
+            c.set_neighbours(&target);
+            c.publish();
+            if target.episodes.last() == Some(&target.episode_label) {
+                c.resolve_next_season(target);
+            }
+        });
+    }
+
     /// The last episode of a movieffm season: what follows is the next
     /// season's first episode, which takes /api/item for the season list and
     /// /api/episodes for its episodes. Anything else ends playback at the end.
-    fn resolve_next_season(&self) {
+    fn resolve_next_season(&self, t: PlayTarget) {
         let weak = self.me.clone();
-        let t = self.target.clone();
         wasm_bindgen_futures::spawn_local(async move {
             let item_path = format!(
                 "/item{}",
@@ -1579,13 +1636,7 @@ impl Ctl {
             else {
                 return;
             };
-            let path = format!("/episodes{}", api::query(&[("provider", &t.provider), ("sourceUrl", &season.url)]));
-            let Ok(v) = api::get(&path).await else { return };
-            let episodes: Vec<String> = v
-                .get("episodes")
-                .cloned()
-                .and_then(|e| serde_json::from_value(e).ok())
-                .unwrap_or_default();
+            let Some(episodes) = fetch_episodes(&t.provider, &season.url).await else { return };
             let Some(first) = episodes.first().cloned() else { return };
             let Some(c) = weak.upgrade() else { return };
             let next = PlayTarget {
@@ -1596,22 +1647,32 @@ impl Ctl {
             };
             c.s.borrow_mut().next = Some(next);
             c.ui.has_next.set(true);
+            c.publish();
         });
     }
+}
+
+async fn fetch_episodes(provider: &str, source_url: &str) -> Option<Vec<String>> {
+    let path = format!("/episodes{}", api::query(&[("provider", provider), ("sourceUrl", source_url)]));
+    let response = api::get(&path).await.ok()?;
+    serde_json::from_value(response.get("episodes")?.clone()).ok()
 }
 
 #[component]
 pub fn PlayerScreen(target: PlayTarget) -> impl IntoView {
     let title = target.title.clone();
     let episode = media::episode_caption(&target.episode_label);
-    let episodes = StoredValue::new(target.episodes.clone());
     let episode_label = target.episode_label.clone();
-    let current_ep = target.episodes.iter().position(|e| *e == target.episode_label);
+    let strip_episode = StoredValue::new(episode_label.clone());
     let ctl = Ctl::mount(target);
     let ui = ctl.ui;
     let id = ctl.id;
     drop(ctl);
-    on_cleanup(move || teardown(id));
+    on_cleanup(move || {
+        let replacing = crate::session::current().is_some()
+            && nav::stack().with_untracked(|s| matches!(s.last(), Some(Route::Player(_))));
+        teardown(id, replacing);
+    });
 
     let act = move |f: fn(&Ctl)| move |_: web_sys::MouseEvent| {
         if let Some(c) = active(id) {
@@ -1761,7 +1822,7 @@ pub fn PlayerScreen(target: PlayTarget) -> impl IntoView {
                 <div class="vp-strip" data-overlay="episodes">
                     <div class="vp-strip-head">
                         <span class="vp-strip-title">"選集"</span>
-                        <span class="vp-strip-count">{move || format!("共 {} 集", episodes.with_value(|e| e.len()))}</span>
+                        <span class="vp-strip-count">{move || format!("共 {} 集", ui.episodes.with(Vec::len))}</span>
                         <span class="vp-strip-hint">
                             <span class="vp-key">"◀ ▶"</span>"瀏覽"
                             <span class="vp-key">"OK"</span>"播放"
@@ -1771,10 +1832,11 @@ pub fn PlayerScreen(target: PlayTarget) -> impl IntoView {
                     <div class="vp-strip-viewport">
                         <div class="vp-strip-track"
                             style:transform=move || format!("translateX({:.0}px)",
-                                -strip_offset(ui.strip.get().unwrap_or(0), episodes.with_value(|e| e.len())))>
-                            {move || episodes.get_value().into_iter().enumerate().map(|(i, label)| {
+                                -strip_offset(ui.strip.get().unwrap_or(0), ui.episodes.with(Vec::len)))>
+                            {move || ui.episodes.get().into_iter().enumerate().map(|(i, label)| {
+                                let is_current = strip_episode.with_value(|ep| *ep == label);
                                 let meta = move || {
-                                    if Some(i) == current_ep {
+                                    if is_current {
                                         return "播放中".to_string();
                                     }
                                     match ui.strip_info.with(|v| v.get(i).copied()) {
@@ -1790,7 +1852,7 @@ pub fn PlayerScreen(target: PlayTarget) -> impl IntoView {
                                 view! {
                                     <div class="vp-ep" data-action="episode" data-index=i.to_string()
                                         class:is-focused=move || ui.strip.get() == Some(i)
-                                        class:is-current=Some(i) == current_ep>
+                                        class:is-current=is_current>
                                         <div class="vp-ep-label">{media::episode_caption(&label)}</div>
                                         <div class="vp-ep-meta">{meta}</div>
                                         <div class="vp-ep-bar"><div class="vp-ep-fill" style:transform=fill></div></div>
@@ -1935,9 +1997,24 @@ impl SourceRow {
 }
 
 #[cfg(test)]
-mod source_row_tests {
+mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn whole_cast_season_carries_through_multiple_skips() {
+        let target = PlayTarget {
+            episode_label: "02".into(),
+            episodes: ["01", "02", "03"].map(String::from).to_vec(),
+            ..Default::default()
+        };
+        assert!(with_cast_episodes(target.clone(), vec!["renamed".into()]).is_none());
+        let all = ["01", "02", "03", "04"].map(String::from).to_vec();
+        let target = with_cast_episodes(target, all.clone()).unwrap();
+        let next = neighbour(&target, "03".into());
+        assert_eq!(next.episodes, all);
+        assert_eq!(resume::up_next(&next.episodes, Some("03"), &[], None), Some(UpNext::Episode("04".into())));
+    }
 
     #[test]
     fn ads_and_runtime_come_from_the_line() {

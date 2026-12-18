@@ -51,7 +51,7 @@ PY
 wasm_env='export RUSTUP_TOOLCHAIN=$STREAMHUB_NIGHTLY CARGO_UNSTABLE_BUILD_STD=std,panic_abort CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-cpu=mvp -C target-feature=+sign-ext,+bulk-memory,+nontrapping-fptoint,+mutable-globals";'
 
 case "${1:-release}" in
-  test)    run "cargo test -p streamhub-core" ;;
+  test)    run "cargo test -p streamhub-core -p streamhub-tizen" ;;
   check)   run "$wasm_env cargo check -p streamhub-tizen --target wasm32-unknown-unknown" ;;
   dev)     run "$wasm_env cd app && trunk build --dist ../dist" && strip_module_loader ;;
   release) run "$wasm_env cd app && trunk build --release --dist ../dist" && strip_module_loader ;;

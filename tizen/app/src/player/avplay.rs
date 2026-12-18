@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
     #[wasm_bindgen(js_namespace = StreamHubPlayer, js_name = open)]
-    fn shim_open(url: &str, start_ms: f64);
+    fn shim_open(url: &str, start_ms: f64, paused: bool);
     #[wasm_bindgen(js_namespace = StreamHubPlayer, js_name = play)]
     fn shim_play();
     #[wasm_bindgen(js_namespace = StreamHubPlayer, js_name = pause)]
@@ -88,11 +88,11 @@ impl Player {
         Player { _closures: closures, opens }
     }
 
-    pub fn open(&self, url: &str, start_ms: f64) {
+    pub fn open(&self, url: &str, start_ms: f64, paused: bool) {
         // Before the shim call: open() emits "loading" synchronously, and
         // that event belongs to the new source.
         self.opens.set(self.opens.get() + 1);
-        shim_open(url, start_ms.max(0.0));
+        shim_open(url, start_ms.max(0.0), paused);
     }
     pub fn play(&self) {
         shim_play();

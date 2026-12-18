@@ -304,7 +304,7 @@ fn play(st: State, target: &DetailTarget, episode: Option<String>, from_start: b
         episodes,
         source: None,
         start_seconds: Some(start),
-        from_cast: false,
+        cast_request: None,
     });
     if replace {
         nav::replace(route);

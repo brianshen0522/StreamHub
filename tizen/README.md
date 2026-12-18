@@ -14,7 +14,7 @@ compile for the host.
 
 | What | Command |
 |---|---|
-| Core unit tests (resume rules, NDJSON) | `./build.sh test` |
+| Rust unit tests (core, player, cast receiver) | `./build.sh test` |
 | Type-check the wasm app | `./build.sh check` |
 | Debug build → `dist/` | `./build.sh dev` |
 | Release build → `dist/` | `./build.sh release` |

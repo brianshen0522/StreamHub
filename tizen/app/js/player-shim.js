@@ -6,7 +6,7 @@
  *   avplay — Samsung's hardware player (webapis.avplay) on a real set.
  *   html5  — <video> + hls.js (js/vendor/hls.min.js, loaded on first use).
  *
- *   open(url, startMs) play() pause() seek(ms) stop() close()
+ *   open(url, startMs, paused) play() pause() seek(ms) stop() close()
  *   position() -> ms   duration() -> ms   state()   backendName()
  *   setListener({ onState, onTime, onBuffering, onEnded, onError })
  *
@@ -379,9 +379,9 @@
 
   window.StreamHubPlayer = {
     opened: opened,
-    open: function (url, startMs) {
+    open: function (url, startMs, paused) {
       gen += 1;
-      wantPaused = false;
+      wantPaused = !!paused;
       var g = gen;
       state = "idle";
       setState("loading", g);
