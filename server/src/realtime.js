@@ -49,6 +49,32 @@ const MAX_FRAME_BYTES = 64 * 1024;
 const clients = new Map();
 
 /**
+ * Who last drove each receiver: `${userId}:${receiverSessionId}` -> { sessionId, name, at }.
+ *
+ * Kept here rather than believed from the receiver. Every receiver used to
+ * report the *name* of whoever last sent it a command, and every remote
+ * compared that name with its own: two phones of the same model on the same
+ * OS have the same name, so neither ever saw the other's hand on the set, and
+ * a phone whose own name had not arrived yet saw itself as a stranger. The
+ * server relays the command, so it knows the sender's session id — the one
+ * identity that cannot collide — and stamps it onto the state it fans out.
+ * It also lets the mark expire while the receiver is paused and silent, which
+ * a receiver that only reports on change could not do.
+ */
+const drivers = new Map();
+const DRIVER_TTL_MS = 12_000;
+
+/**
+ * `next` and `previous` are relative, so two remotes pressing Next for the
+ * same episode skipped two. One skip per episode: a second is dropped until
+ * the receiver reports a different episode, or long enough has passed that it
+ * is a new press about the same one. Done here so every receiver gets it.
+ */
+const skips = new Map();
+const driverTimers = new Map();
+const SKIP_GUARD_MS = 3_000;
+
+/**
  * Severs a signed-out session's live connections on the spot. Deleting the
  * session row stops the *next* request; the socket it already holds — the
  * realtime feed, the cast channel — would otherwise live on until its token
@@ -78,6 +104,15 @@ export function kickUser(userId, exceptSessionId = null) {
     } catch {
       /* the heartbeat will reap it */
     }
+  }
+}
+
+/** A release is public and contains no account data. The socket only signals
+ * a change. The client gets the metadata separately over HTTPS. */
+export function notifyTvUpdate() {
+  const payload = JSON.stringify({ type: "tv-update" });
+  for (const sockets of clients.values()) {
+    send([...sockets].filter((socket) => socket.clientKind === "tv"), payload);
   }
 }
 
@@ -138,12 +173,23 @@ function receiversFor(userId) {
     if (current && current.lastStateAt >= socket.lastStateAt) continue;
     bySession.set(key, socket);
   }
-  const receivers = [...bySession.values()].map((socket) => ({
-    sessionId: socket.sessionId,
-    deviceName: socket.deviceName,
-    clientKind: socket.clientKind,
-    state: socket.playbackState ?? null,
-  }));
+  const now = Date.now();
+  const receivers = [...bySession.values()].map((socket) => {
+    const driver = drivers.get(`${userId}:${socket.sessionId}`);
+    const driven = driver && now - driver.at < DRIVER_TTL_MS ? driver : null;
+    return {
+      sessionId: socket.sessionId,
+      deviceName: socket.deviceName,
+      clientKind: socket.clientKind,
+      state: socket.playbackState
+        ? {
+            ...socket.playbackState,
+            controlledBy: driven?.name ?? null,
+            controlledBySessionId: driven?.sessionId ?? null,
+          }
+        : null,
+    };
+  });
   // Stable order, so the cast sheet does not reshuffle itself on every tick.
   receivers.sort((a, b) => String(a.sessionId).localeCompare(String(b.sessionId)));
   return receivers;
@@ -192,6 +238,9 @@ function sanitizePlaybackState(raw) {
     // remotes disable their skip buttons off these.
     hasNext: Boolean(raw.hasNext),
     hasPrevious: Boolean(raw.hasPrevious),
+    // The receiver gave up on this title. Without it a dead player reads as a
+    // paused one on every remote, and a press on Play looks ignored.
+    error: Boolean(raw.error),
     // Who last drove this receiver, as the receiver remembers it. Relayed so
     // that when two remotes hold the same device, each can see the other's
     // hand on it instead of wondering why the state keeps jumping.
@@ -409,6 +458,36 @@ export function attachRealtime(server) {
           // account simply matches nothing.
           const sockets = clients.get(socket.userId);
           if (!sockets) return;
+          const key = `${socket.userId}:${target}`;
+          const now = Date.now();
+          if (command.action === "next" || command.action === "previous") {
+            let label = null;
+            let freshest = -1;
+            for (const candidate of sockets) {
+              if (candidate.sessionId !== target || !candidate.isReceiver) continue;
+              if (candidate.lastStateAt < freshest) continue;
+              freshest = candidate.lastStateAt;
+              label = candidate.playbackState?.episodeLabel ?? null;
+            }
+            const guard = skips.get(key);
+            if (guard && guard.label === label && now - guard.at < SKIP_GUARD_MS) return;
+            skips.set(key, { label, at: now });
+          }
+          // Asking a screen to fill itself is not taking the remote.
+          if (command.action !== "fullscreen" && socket.sessionId) {
+            const before = drivers.get(key);
+            drivers.set(key, { sessionId: socket.sessionId, name: socket.deviceName, at: now });
+            clearTimeout(driverTimers.get(key));
+            const userId = socket.userId;
+            driverTimers.set(key, setTimeout(() => {
+              driverTimers.delete(key);
+              drivers.delete(key);
+              publishReceivers(userId);
+            }, DRIVER_TTL_MS + 50));
+            // A change of hands is news to the other remotes now, not when the
+            // receiver next has something to say.
+            if (!before || before.sessionId !== socket.sessionId) publishReceivers(userId);
+          }
           for (const candidate of sockets) {
             if (candidate.sessionId !== target || candidate.readyState !== candidate.OPEN) continue;
             try {
@@ -439,6 +518,16 @@ export function attachRealtime(server) {
       const userId = socket.userId;
       const wasReceiver = socket.isReceiver;
       unregister(userId, socket);
+      // Its marks go with it only when no other socket speaks for the session —
+      // a television that reconnects keeps who was driving it.
+      const key = `${userId}:${socket.sessionId}`;
+      const remaining = clients.get(userId);
+      if (!remaining || ![...remaining].some((other) => other.sessionId === socket.sessionId)) {
+        clearTimeout(driverTimers.get(key));
+        driverTimers.delete(key);
+        drivers.delete(key);
+        skips.delete(key);
+      }
       // A television that just dropped off has to disappear from the phone's
       // cast list, or the phone goes on sending commands into nothing.
       if (wasReceiver) publishReceivers(userId);

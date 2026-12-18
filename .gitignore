@@ -58,3 +58,6 @@ npm-debug.log*
 # contain whatever the page was showing — including, when the admin backup
 # screen is under test, a file full of password hashes.
 .playwright-mcp/
+
+# Sideloaded TV releases are mounted at runtime.
+tv-releases/

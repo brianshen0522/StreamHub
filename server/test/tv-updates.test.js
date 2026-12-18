@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import express from "express";
+import { registerTvUpdates, releaseMetadata, sha256 } from "../src/tv-updates.js";
+
+test("only complete TV releases become visible and trigger an update", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "tv-update-"));
+  const app = express();
+  let notifications = 0;
+  const refresh = registerTvUpdates(app, () => notifications++, folder);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    server.close();
+    await rm(folder, { recursive: true, force: true });
+  });
+  await once(server, "listening");
+  const url = `http://127.0.0.1:${server.address().port}/api/updates/tv`;
+  await refresh();
+  assert.equal((await fetch(url)).status, 204);
+  const file = join(folder, "test.apk");
+  await writeFile(file, "test");
+  const hash = await sha256(file);
+  const release = { versionCode: 21, versionName: "0.9.1", size: 4, sha256: hash };
+  assert.throws(() => releaseMetadata({ ...release, sha256: "../other" }));
+  assert.throws(() => releaseMetadata({ ...release, versionCode: -1 }));
+  await writeFile(join(folder, "latest.json"), JSON.stringify(release));
+  await refresh();
+  assert.equal(notifications, 0);
+  const artifact = join(folder, hash + ".apk");
+  await writeFile(artifact, "bad!");
+  await refresh();
+  assert.equal(notifications, 0);
+  await writeFile(artifact, "test");
+  await refresh();
+  await refresh();
+  assert.equal(notifications, 1);
+  const response = await fetch(url);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), release);
+  assert.equal(await (await fetch(url + "/" + hash + ".apk")).text(), "test");
+  assert.equal((await fetch(url + "/other.apk")).status, 404);
+  // Replaced in place between polls: the verified metadata no longer describes it.
+  await writeFile(artifact, "longer than before");
+  assert.equal((await fetch(url + "/" + hash + ".apk")).status, 404);
+  await writeFile(artifact, "test");
+  await refresh();
+  await refresh();
+  const offered = notifications;
+  await rm(join(folder, "latest.json"));
+  await refresh();
+  // Withdrawing is announced once, so televisions drop the offer.
+  assert.equal(notifications, offered + 1);
+  await refresh();
+  assert.equal(notifications, offered + 1);
+  assert.equal((await fetch(url)).status, 204);
+  assert.equal((await fetch(url + "/" + hash + ".apk")).status, 404);
+});

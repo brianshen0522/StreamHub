@@ -28,6 +28,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    volumes:
+      - ./tv-releases:/app/tv-releases:ro
     env_file:
       - ./.env
     depends_on:

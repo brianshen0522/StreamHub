@@ -43,12 +43,16 @@ npx prisma studio
 npm run seed          # providers + bootstrap admin
 ```
 
-**The server and web app have no test suites, no linter and no type checking** —
-verify changes there by running the affected surface. The Android `:core` module
-is the exception and does have JVM unit tests:
+**The server and web app have no linter and no type checking, and almost no
+tests** — verify changes there by running the affected surface. What exists is
+narrow: `node --test` over the TV release endpoint in `server/test/` and the
+session layer in `frontend/test/`. The Android modules are the exception and
+have JVM unit tests (`:tv`'s drive whole screens with a fake remote):
 
 ```bash
-cd android && ./gradlew :core:testDebugUnitTest
+cd server && npm test        # node --test, TV release endpoint only
+cd frontend && npm test      # session regression tests
+cd android && ./gradlew :core:testDebugUnitTest :tv:testDebugUnitTest :mobile:testDebugUnitTest
 ```
 
 The Tizen client builds in Docker (the host has no C linker) and has Rust unit
@@ -94,7 +98,7 @@ unversioned paths; clients pin to `/api/v1`. Route groups:
 
 | Group | Guards |
 |---|---|
-| `/api/health`, `/api/auth/{login,refresh,logout}`, `/api/auth/device/{start,poll}` | none |
+| `/api/health`, `/api/auth/{login,refresh,logout}`, `/api/auth/device/{start,poll}`, `/api/updates/tv`, `/api/updates/tv/<sha256>.apk` | none |
 | `/api/auth/me*`, `/api/auth/heartbeat`, `/api/auth/device/{pending,approve,deny}` | `requireAuth` |
 | `/api/me/*` — favorites, history, progress, continue-watching, source-preference | `requireAuth` + `forbidAdminPlayback` |
 | `/api/{search,item,episodes,sources,check-sources}` | `requireAuth` + `forbidAdminPlayback` + `assertProviderAccess` |
@@ -113,6 +117,7 @@ unversioned paths; clients pin to `/api/v1`. Route groups:
 | `src/realtime.js` | WebSocket fan-out at `/api/realtime`, and the device-to-device cast channel (any client that announces playback becomes a controllable receiver — televisions and browsers alike) |
 | `src/backup.js` | Whole-instance export and import, behind `/api/admin/backup` |
 | `src/device-auth.js` | Codes and expiry for signing a television in from a phone |
+| `src/tv-updates.js` | The sideloaded Android TV release: watches `tv-releases/latest.json`, serves the one current APK, tells TV sockets when it changes |
 | `src/cache.js` | Five LRU caches |
 | `src/validators.js` | Zod schemas — request bodies only |
 | `src/utils/http.js` | `fetchText`/`fetchJson` with a Chrome UA and `zh-TW` accept-language |
@@ -329,6 +334,20 @@ The instance runs on a public domain, which changes what the code has to assume.
   and no other route does, because `hls.js` and
   `<img>` cannot set headers, and the proxy bakes that token into every rewritten
   segment URL. Posters are behind auth, so they cannot be loaded unauthenticated.
+- **The Android TV app updates itself from this server, and the socket only
+  rings the bell.** `tv-releases/` (git-ignored, mounted read-only by compose)
+  holds `latest.json` and one `<sha256>.apk`; the server re-reads it every 15 s
+  and verifies size and checksum before offering anything. A `tv-update` frame
+  on the realtime socket carries no URL — the TV refetches
+  `/api/v1/updates/tv` from its own configured server, so nothing a socket
+  says can point it at another download. Both routes are public because a
+  signed-out television must be able to update. The app then checks length,
+  SHA-256, package name, version and **signing certificate against the
+  installed build** before handing the file to the system installer, and only
+  prompts on Home or sign-in, never over playback. A debug build cannot
+  upgrade to a release build (different key), and a release build only talks
+  to an `https` server; debug builds may use `http` for a development machine.
+  Publishing is `android/stage-tv-update.mjs` — see `android/README.md`.
 - **WebSocket close code 4002 means the access token expired.** Refresh first,
   then reconnect, or the client reconnect-loops.
 - **`encodeViewState` is duplicated** in `App.jsx` and `UserPortal.jsx` with

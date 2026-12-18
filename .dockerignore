@@ -17,3 +17,6 @@ PoC
 .git
 .claude
 *.log
+
+# Sideloaded TV releases are mounted at runtime.
+tv-releases/

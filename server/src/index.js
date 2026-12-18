@@ -21,7 +21,8 @@ import {
 import { prisma } from "./db.js";
 import { asyncHandler, forbidAdminPlayback, requireAuth, requireRole } from "./middleware.js";
 import { startMonitoring } from "./monitoring.js";
-import { attachRealtime, broadcast, kickSession, kickUser } from "./realtime.js";
+import { registerTvUpdates } from "./tv-updates.js";
+import { attachRealtime, broadcast, kickSession, kickUser, notifyTvUpdate } from "./realtime.js";
 import { describeDevice } from "./devices.js";
 import {
   DEVICE_CODE_TTL_SECONDS,
@@ -72,10 +73,8 @@ const VERSION_PREFIX = `/api/v${API_VERSION}`;
 
 /**
  * Clients pin themselves to /api/v1 so the unversioned paths stay free to
- * change without breaking a build that is already installed. Nothing pushes
- * updates here — a sideloaded phone or TV build stays on the device until
- * someone reinstalls it by hand — so the version has to exist before the first
- * client ships, not once something needs to break.
+ * change without breaking a build that is already installed. A sideloaded
+ * client may stay on an older release indefinitely.
  *
  * A rewrite rather than a Router leaves all 44 route registrations untouched.
  * Express keeps req.originalUrl, so logs and error reports still show the path
@@ -95,6 +94,7 @@ morgan.token("url", (request) =>
 app.use(morgan("dev"));
 app.use(express.json());
 app.use(cookieParser());
+const refreshTvRelease = registerTvUpdates(app, notifyTvUpdate);
 
 /**
  * Native clients announce themselves with this header; the web app does not.
@@ -1777,6 +1777,8 @@ async function main() {
 
   const server = http.createServer(app);
   attachRealtime(server);
+  await refreshTvRelease();
+  setInterval(refreshTvRelease, 15_000).unref();
   server.listen(PORT, () => {
     console.log(`StreamHub server listening on port ${PORT}`);
   });

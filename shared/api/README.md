@@ -8,11 +8,23 @@ The server is Express on port 8787. Every route is reachable at both `/api/…`
 and **`/api/v1/…`**, which are the same routes — the version prefix is rewritten
 away before routing. The web app uses the unversioned paths; **clients should
 pin themselves to `/api/v1`**, so the unversioned surface stays free to change
-without breaking a build already sitting on a phone or a TV, where nothing
-pushes updates.
+without breaking a build already sitting on a phone or a TV.
 
 `GET /api/health` answers `{ ok: true, apiVersion: 1 }`, which is the cheapest
 way for a client to check what it is talking to.
+
+## Sideloaded Android TV releases
+
+`GET /api/v1/updates/tv` returns 204 when no release is available. Otherwise
+it returns the current `versionCode`, `versionName`, byte `size` and lowercase
+`sha256`. Fetch the APK from `GET /api/v1/updates/tv/<sha256>.apk` on the same
+HTTPS origin. Both routes are public so a signed-out television can update.
+Only the current hash is served. A 404 during rollout means to check again.
+
+Authenticated TV sockets receive `{"type":"tv-update"}` when a release becomes
+available. This event triggers a fresh metadata request. No URL or installation
+instruction is accepted over the socket. See [TV publishing](../../android/README.md#publishing-android-tv-updates)
+for the signing and deployment steps.
 
 ## Telling one failure from another
 
@@ -385,10 +397,30 @@ source of the episode already showing, and its resume point otherwise. A
 receiver must honour a non-zero value rather than its own saved progress,
 which lags the picture. Zero means the sender had nothing better.
 
-A receiver may include `controlledBy` (the device name of whoever last drove
-it, while that is fresh — the badge's own 12-second window) in its state;
-remotes show it back so two controllers holding one device see each other
-instead of reading the jumps as glitches. And a receiver may leave the role:
+**Who is driving is stamped by the server, not reported by the receiver.**
+Each receiver's state in the `receivers` list carries `controlledBy` (a device
+name, for showing) and `controlledBySessionId` (for comparing) for twelve
+seconds after a command was relayed to it, and the list is published again
+when the mark expires — also while the receiver is paused and silent. A remote
+must decide "someone else has it" by comparing `controlledBySessionId` with
+the `sessionId` from its own `ready` frame, never by name: two phones of one
+model on one OS version are named alike. A remote that does not know its own
+session id yet (mid-reconnect) shows nothing. Whatever a receiver sends in
+`controlledBy` is overwritten. `fullscreen` does not count as driving.
+
+**`next` and `previous` are deduplicated by the server.** They are relative,
+so two remotes pressing Next for the same episode would skip two. After one is
+relayed, another for the same receiver is dropped until that receiver reports
+a different `episodeLabel` or three seconds pass.
+
+**`error: true` in a state means the receiver gave up on the title.** It is
+not paused and Play will not resume it; a receiver treats `resume` there as
+"try again" and ignores `pause` and `seek`. Remotes should say it failed.
+
+**A receiver that cannot act must not be listed.** An Android TV app behind
+the launcher cannot bring itself forward, so it withdraws on stop and
+announces again on start; a `play` aimed at it meanwhile is dropped, not kept
+for later. And a receiver may leave the role:
 `{ "type": "playback", "withdraw": true }` takes it off every picker and
 clears its state — this is what "stop remote control" on a device sends, and
 short of closing the socket it is the only way out of the list. The client
