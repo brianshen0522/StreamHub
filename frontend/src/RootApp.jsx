@@ -8,7 +8,7 @@ import {
   setStoredSession,
   subscribeToSession,
 } from "./api.js";
-import { resolveLanguage, translations } from "./i18n.js";
+import { fmt, resolveLanguage, translations } from "./i18n.js";
 import {
   applyUpdate,
   clearOfflineLibrary,
@@ -18,6 +18,8 @@ import {
   subscribeReconnect,
   subscribeUpdateReady,
 } from "./pwa.js";
+
+import { desktop, desktopInstallUpdate, desktopUpdateState } from "./desktop.js";
 
 const AdminPortal = lazy(() => import("./AdminPortal.jsx"));
 const UserPortal = lazy(() => import("./UserPortal.jsx"));
@@ -141,7 +143,26 @@ function PwaBanners() {
     return () => window.clearTimeout(timer);
   }, [backOnline]);
   useEffect(() => subscribeUpdateReady(setUpdateReady), []);
-  if (online && !backOnline && !updateReady) return null;
+  // Inside the desktop app there is a second thing that can be out of date:
+  // the app itself. It downloads and verifies a newer build on its own and
+  // then waits, because relaunching is the viewer's call — it would stop
+  // whatever is playing. Asked rather than pushed: the question is cheap and
+  // the answer changes a few times a year.
+  const [shellUpdate, setShellUpdate] = useState(null);
+  const [shellUpdateError, setShellUpdateError] = useState("");
+  useEffect(() => {
+    if (!desktop) return undefined;
+    let live = true;
+    const ask = () => desktopUpdateState().then((state) => { if (live) setShellUpdate(state?.ready || null); });
+    ask();
+    const timer = window.setInterval(ask, 60_000);
+    return () => { live = false; window.clearInterval(timer); };
+  }, []);
+  const installShellUpdate = () => {
+    setShellUpdateError("");
+    desktopInstallUpdate().catch((reason) => setShellUpdateError(String(reason?.message || reason || "")));
+  };
+  if (online && !backOnline && !updateReady && !shellUpdate) return null;
   const t = translations[resolveLanguage()] || translations["zh-TW"];
   return (
     <div className="pwa-banners">
@@ -151,6 +172,12 @@ function PwaBanners() {
         <div className="pwa-banner pwa-banner-update">
           <span>{t.updateReady}</span>
           <button type="button" onClick={applyUpdate}>{t.updateAction}</button>
+        </div>
+      ) : null}
+      {shellUpdate ? (
+        <div className="pwa-banner pwa-banner-update">
+          <span>{shellUpdateError || fmt(t.desktopUpdateReady, { version: shellUpdate })}</span>
+          <button type="button" onClick={installShellUpdate}>{t.desktopUpdateAction}</button>
         </div>
       ) : null}
     </div>

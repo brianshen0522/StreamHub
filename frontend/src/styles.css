@@ -1385,3 +1385,43 @@ a { color: inherit; }
   color: #ffd45c;
   font-size: 0.83rem;
 }
+
+
+/* ── inside the desktop shell (see desktop.js) ─────────────────────────────
+   The window has no title bar, so the page is one: it leaves room for the
+   Mac's window buttons and stops behaving like a document. Every rule is
+   under `.sh-desktop`, which a browser never has. */
+
+.sh-desktop { overscroll-behavior: none; }
+.sh-desktop body { overscroll-behavior: none; cursor: default; }
+
+/* Chrome is not text. Content — titles, synopses, error messages — still is. */
+.sh-desktop :is(.usr-side, .usr-topbar, .adm-side, .adm-topbar, .auth-mark, button, .usr-nav-item) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sh-desktop :is(a, button, .usr-nav-item, [role="button"]) { cursor: default; }
+.sh-desktop img { -webkit-user-drag: none; }
+
+/* Always draggable, on every screen. Thin enough to sit above the bars'
+   controls without covering them. */
+.sh-dragstrip {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 14px;
+  z-index: 2147483000;
+}
+
+/* The three window buttons sit over the top-left corner of the rail. */
+.sh-desktop-mac:not(.sh-desktop-fullscreen) :is(.usr-side, .adm-side) { padding-top: 46px; }
+
+/* Scroll bars the weight of the system's overlay ones, in the page's colours. */
+.sh-desktop ::-webkit-scrollbar { width: 10px; height: 10px; }
+.sh-desktop ::-webkit-scrollbar-track { background: transparent; }
+.sh-desktop ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+.sh-desktop ::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.3); }
