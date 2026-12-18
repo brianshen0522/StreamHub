@@ -590,8 +590,30 @@ export default function VideoPlayer({
       }
     }
 
+    // A control pressed with the mouse or a finger must not keep the keyboard.
+    // A clicked button stays focused, and the rule above then hands Space and
+    // Enter back to it: press the fullscreen button, press Space to pause, and
+    // the player left full screen instead. The same went for an episode row or
+    // a source — whatever was clicked last ate the next shortcut. A click made
+    // *by* the keyboard reports detail 0 and keeps its focus, so tabbing through
+    // the controls and pressing Space on one still activates that one.
+    function onPointerClick(event) {
+      if (event.detail === 0) return;
+      const control = event.target?.closest?.("button, a, [role='button'], [role='switch']");
+      if (!control || control.closest('[aria-modal="true"]')) return;
+      // After the click's own handlers: a control that opened a menu or a
+      // dialog and moved focus into it is left alone.
+      window.requestAnimationFrame(() => {
+        if (document.activeElement === control) control.blur();
+      });
+    }
+
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    document.addEventListener("click", onPointerClick, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onPointerClick, true);
+    };
   }, [videoEl, togglePlay, seekBy, seekTo, applyVolume, toggleMute, toggleFullscreen, togglePip,
       selectSubtitle, selectExternalSubtitle, subtitles.length, externalSubtitles, subtitlesOn,
       applyRate, rate, menu, showHelp, wake, showFlash]);
