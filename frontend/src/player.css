@@ -4,8 +4,8 @@
    ═══════════════════════════════════════════════════════════════ */
 
 .vp {
-  --vp-accent: #80befd;
-  --vp-accent-hi: #9bceff;
+  --vp-accent: #e50914;
+  --vp-accent-hi: #ff2029;
   --vp-fg: #fff;
   --vp-fg-2: rgba(255, 255, 255, 0.88);
   --vp-fg-3: rgba(255, 255, 255, 0.65);
@@ -124,7 +124,7 @@
 }
 
 .vp-bigplay svg { width: 30px; height: 30px; margin-left: 3px; }
-.vp-bigplay:hover { background: rgba(32, 87, 144, 0.82); border-color: var(--vp-accent); transform: scale(1.06); }
+.vp-bigplay:hover { background: rgba(229, 9, 20, 0.86); border-color: var(--vp-accent); transform: scale(1.06); }
 
 .vp-bigplay.is-hidden { opacity: 0; transform: scale(0.8); pointer-events: none; }
 
@@ -591,7 +591,7 @@
   color: var(--vp-fg-3);
 }
 
-.vp-menu-item.is-selected { color: var(--vp-fg); background: rgba(128, 190, 253, 0.12); }
+.vp-menu-item.is-selected { color: var(--vp-fg); background: rgba(229, 9, 20, 0.16); }
 .vp-menu-item.is-selected .vp-menu-check { opacity: 1; }
 
 .vp-menu-check {
@@ -766,14 +766,14 @@
 .vp-cast-cta {
   padding: 12px 22px;
   border-radius: 999px;
-  background: rgba(26, 98, 183, 0.94);
+  background: rgba(229, 9, 20, 0.92);
   color: #fff;
   font-size: 15px;
   font-weight: 650;
   cursor: pointer;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
 }
-.vp-cast-cta:hover { background: #1e71ce; }
+.vp-cast-cta:hover { background: #f40612; }
 
 /* ── the handed-over full screen ─────────────────────────────
    A title arriving from another device fills this one edge to edge. CSS
@@ -877,7 +877,7 @@ body.has-immersive-player { overflow: hidden; }
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #80befd;
+  background: var(--vp-accent);
   animation: vp-driven-pulse 1.4s ease-in-out infinite;
 }
 

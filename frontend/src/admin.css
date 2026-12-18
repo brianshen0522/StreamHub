@@ -5,10 +5,10 @@
    ═══════════════════════════════════════════════════════════════ */
 
 .adm {
-  --adm-bg: #0a0a0b;
-  --adm-panel: #131316;
-  --adm-panel-2: #1a1a1e;
-  --adm-panel-3: #212126;
+  --adm-bg: var(--bg);
+  --adm-panel: var(--s1);
+  --adm-panel-2: var(--s2);
+  --adm-panel-3: var(--s3);
   --adm-line: rgba(255, 255, 255, 0.08);
   --adm-line-hi: rgba(255, 255, 255, 0.16);
 
@@ -16,8 +16,8 @@
   --adm-fg-2: rgba(244, 244, 245, 0.62);
   --adm-fg-3: rgba(244, 244, 245, 0.38);
 
-  --adm-accent: #e50914;
-  --adm-accent-hi: #ff2029;
+  --adm-accent: var(--accent);
+  --adm-accent-hi: var(--accent-hi);
   --adm-accent-soft: rgba(229, 9, 20, 0.14);
 
   --adm-ok: #3ecf7e;

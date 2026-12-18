@@ -5,8 +5,8 @@
   --s2:        #24252b;
   --s3:        #303138;
   --border:    rgba(255,255,255,0.07);
-  --accent:    #0a84ff;
-  --accent-hi: #54abff;
+  --accent:    #e50914;
+  --accent-hi: #f40612;
   --t1:        #ffffff;
   --t2:        rgba(255,255,255,0.65);
   --t3:        rgba(255,255,255,0.58);
@@ -343,7 +343,7 @@ a { color: inherit; }
   transition: background-color 0.12s, border-color 0.12s;
 }
 .rail-select:hover { background-color: var(--s3); }
-.rail-select:focus-visible { border-color: rgba(10,132,255,0.55); }
+.rail-select:focus-visible { border-color: rgba(229,9,20,0.55); }
 
 /* min-height:0 lets .ep-list scroll instead of stretching the rail. */
 .rail-block { display:flex; flex-direction:column; gap:8px; min-height:0; }
@@ -377,7 +377,7 @@ a { color: inherit; }
   transition: background 0.12s, color 0.12s;
 }
 .ep-row:hover { background: var(--s2); color: var(--t1); }
-.ep-row.is-active { background: rgba(10,132,255,0.15); color: var(--t1); }
+.ep-row.is-active { background: rgba(229,9,20,0.15); color: var(--t1); }
 .ep-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .ep-num {
@@ -427,7 +427,7 @@ a { color: inherit; }
   transition: background 0.12s, border-color 0.12s;
 }
 .src-trigger:hover:not(:disabled) { background: var(--s3); }
-.src-trigger.is-open { background: var(--s3); border-color: rgba(10,132,255,0.45); }
+.src-trigger.is-open { background: var(--s3); border-color: rgba(229,9,20,0.45); }
 .src-trigger:disabled { cursor: default; }
 .src-trigger-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
 .src-trigger-label.is-muted { color: var(--t3); font-weight: 500; }
@@ -475,7 +475,7 @@ a { color: inherit; }
   transition: background 0.1s, color 0.1s;
 }
 .src-option:hover { background: rgba(255,255,255,0.08); color: var(--t1); }
-.src-option.is-selected { background: rgba(10,132,255,0.16); color: var(--t1); }
+.src-option.is-selected { background: rgba(229,9,20,0.16); color: var(--t1); }
 .src-option-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
 .src-option-duration { flex-shrink:0; color:var(--t3); font-size:0.74rem; font-variant-numeric: tabular-nums; }
 
@@ -885,7 +885,7 @@ a { color: inherit; }
 
 .result-card.active .result-card-art {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent), 0 16px 36px -12px rgba(10,132,255,0.4);
+  box-shadow: 0 0 0 2px var(--accent), 0 16px 36px -12px rgba(229,9,20,0.4);
 }
 
 .result-card:focus-visible { outline: 0; }
@@ -1118,7 +1118,7 @@ a { color: inherit; }
   border: 1px solid #ffffff21;
 }
 .auth-form input::placeholder { color: #bec2cb; }
-.auth-shell :is(input,button):focus-visible { outline: 3px solid #75bdff; outline-offset: 2px; }
+.auth-shell :is(input,button):focus-visible { outline: 3px solid #ff4d57; outline-offset: 2px; }
 .auth-form button {
   background: white;
   color: #101116;
@@ -1183,7 +1183,7 @@ a { color: inherit; }
 /* The folded-down QR offer on a phone: one quiet line under the form. */
 .auth-qr-toggle {
   background: none;
-  color: #9ccfff;
+  color: #ff9099;
   min-height: 44px;
   font-size: 15px;
   font-weight: 500;

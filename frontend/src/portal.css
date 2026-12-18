@@ -17,9 +17,9 @@
   --usr-fg-2: rgba(245, 247, 255, 0.75);
   --usr-fg-3: rgba(245, 247, 255, 0.57);
 
-  --usr-accent: #0a84ff;
-  --usr-accent-hi: #64b6ff;
-  --usr-accent-soft: rgba(10, 132, 255, 0.14);
+  --usr-accent: #e50914;
+  --usr-accent-hi: #ff2029;
+  --usr-accent-soft: rgba(229, 9, 20, 0.14);
 
   --usr-ok: #3ecf7e;
 
@@ -108,7 +108,7 @@
   height: 26px;
   flex: 0 0 26px;
   border-radius: 8px;
-  background: linear-gradient(150deg, var(--usr-accent-hi), #234bba);
+  background: linear-gradient(150deg, var(--usr-accent-hi), #8c0007);
   font-size: 13px;
   font-weight: 900;
   color: #fff;
@@ -288,7 +288,7 @@
 
 .usr-searchbox input::-webkit-search-cancel-button { display: none; }
 .usr-searchbox input::placeholder { color: var(--usr-fg-3); }
-.usr-searchbox input:focus { border-color: rgba(10, 132, 255, 0.55); background: var(--usr-panel-3); }
+.usr-searchbox input:focus { border-color: rgba(229, 9, 20, 0.55); background: var(--usr-panel-3); }
 
 .usr-seg,
 .usr-lang {
@@ -493,7 +493,7 @@
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.usr-chip-accent { background: rgba(10, 132, 255, 0.86); border-color: transparent; }
+.usr-chip-accent { background: rgba(229, 9, 20, 0.86); border-color: transparent; }
 .usr-chip-done { background: rgba(62, 207, 126, 0.86); border-color: transparent; color: #04220f; }
 /* The provider no longer carries this title. Amber rather than red: the row is
    not an error, it just will not play any more. */
@@ -794,7 +794,7 @@
 }
 
 .usr-input::placeholder { color: var(--usr-fg-3); }
-.usr-input:focus { border-color: rgba(10, 132, 255, 0.55); background: var(--usr-panel-3); }
+.usr-input:focus { border-color: rgba(229, 9, 20, 0.55); background: var(--usr-panel-3); }
 
 .usr-form-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
@@ -1233,12 +1233,12 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  background: rgba(10, 132, 255, 0.12);
+  background: rgba(229, 9, 20, 0.12);
   color: var(--accent);
   align-self: flex-start;
 }
 .cast-remote-other { margin-bottom: 10px; }
-.remote-panel-other { background: rgba(10, 132, 255, 0.25); color: #aed8ff; }
+.remote-panel-other { background: rgba(229, 9, 20, 0.25); color: #ffb3b8; }
 
 .cast-remote-seek { width: 100%; accent-color: var(--accent); }
 .cast-remote-times {
@@ -1517,7 +1517,7 @@ body.has-cast-bar .usr-body-flush {
 .usr-device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .usr-device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .usr-device-name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.usr-device-current { font-style: normal; font-weight: 500; font-size: 11px; color: var(--usr-accent-hi); border: 1px solid rgba(10, 132, 255, 0.5); border-radius: 999px; padding: 1px 8px; }
+.usr-device-current { font-style: normal; font-weight: 500; font-size: 11px; color: var(--usr-accent-hi); border: 1px solid rgba(229, 9, 20, 0.5); border-radius: 999px; padding: 1px 8px; }
 .usr-device-meta { font-size: 12px; color: rgba(255, 255, 255, 0.55); }
 
 
